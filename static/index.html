@@ -15,10 +15,16 @@ button{cursor:pointer;background:#2456a6;border:0}button:hover{filter:brightness
 .bar{height:8px;background:#25334b;border-radius:20px;overflow:hidden;margin-top:7px}.bar i{display:block;height:100%;background:var(--blue)}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}
 .notice{color:var(--muted);font-size:12px;line-height:1.5}.status{margin-top:12px;color:var(--muted);font-size:13px}
-@media(max-width:760px){main{padding:13px}.signal,.stats,.half{grid-column:span 12}.metrics{grid-template-columns:repeat(2,1fr)}.big{font-size:32px}}
+.navtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.navtabs button{background:#19243a;border:1px solid var(--line)}.navtabs button.active{background:#2456a6;border-color:#6ea8fe}
+.calcOverlay{display:none;position:fixed;inset:0;z-index:9999;background:#050914eF;padding:3vh 3vw}.calcOverlay.open{display:flex;flex-direction:column}
+.calcBox{width:min(1100px,100%);height:100%;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.calcHead{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;border-bottom:1px solid var(--line);gap:12px}.calcHead b{font-size:15px}.calcHead button{background:#26334d}
+.calcBox iframe{width:100%;height:100%;border:0;background:var(--bg)}
+@media(max-width:760px){main{padding:13px}.signal,.stats,.half{grid-column:span 12}.metrics{grid-template-columns:repeat(2,1fr)}.big{font-size:32px}.calcOverlay{padding:8px}.calcBox{border-radius:12px}.calcHead{padding:9px}}
 </style></head>
 <body><main>
 <header class="top"><div><h1>SIGNAL X</h1><div class="sub">AUTO PILOT DEMO · Forex · 1 минута · без OTC</div></div><div class="pill">● ЛОКАЛЬНЫЙ РЕЖИМ</div></header>
+<nav class="navtabs"><button class="active" type="button" onclick="document.getElementById('sxCalcOverlay').classList.remove('open')">Анализ</button><button type="button" id="openCalc">Калькулятор</button></nav>
 <div class="top"><div><label for="pair">Валютная пара&nbsp;</label><select id="pair"></select></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="autoToggle">Запустить автопилот</button><button id="refresh">Обновить анализ</button></div></div>
 <div class="card wide" style="margin-bottom:14px"><h2>Автопилот демо</h2><div id="autoStatus" class="status">Выключен. При запуске программа просматривает все валютные пары и сохраняет виртуальные прогнозы.</div><div id="autoBest" class="status"></div></div>
 <section class="grid">
@@ -32,6 +38,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
 </section>
 <p class="notice" style="margin-top:16px">ВАЖНО: V7 работает в режиме PAPER ONLY — виртуальные прогнозы и проверка результата внутри программы. Она НЕ входит в аккаунт Pocket Option и НЕ открывает там сделки. Бесплатные котировки могут отличаться от котировок брокера. Адаптивные веса — простая онлайн-коррекция правил, а не обученная нейросеть; точность и прибыль не гарантируются.</p>
 </main>
+<div class="calcOverlay" id="sxCalcOverlay" aria-hidden="true"><div class="calcBox"><div class="calcHead"><b>SIGNAL X · КАЛЬКУЛЯТОР</b><button type="button" id="closeCalc">Закрыть ✕</button></div><iframe title="Калькулятор SIGNAL X" src="/static/SIGNAL_X_calculator.html"></iframe></div></div>
 <script>
 const $=id=>document.getElementById(id);let busy=false,autoOn=false,autoBusy=false,autoTimer=null;
 const names={trend:"Тренд EMA",macd:"MACD",momentum:"Импульс",rsi:"RSI",candle:"Свеча"};
@@ -54,7 +61,11 @@ async function refresh(){if(busy)return;busy=true;$("refresh").disabled=true;try
  }catch(e){$("direction").textContent="НЕТ ДАННЫХ";$("direction").className="big wait";$("details").textContent=e.message}
  finally{busy=false;$("refresh").disabled=false}}
 $("refresh").addEventListener("click",refresh);$("pair").addEventListener("change",refresh);
-async function autoScan(){if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары…";try{const d=await get("/api/auto_scan");if(d.best){const b=d.best;$("autoBest").textContent="Лучший сигнал: "+b.pair+" · "+(b.direction==="UP"?"ВВЕРХ":"ВНИЗ")+" · согласие индикаторов "+b.confidence+"%. Сохранён как виртуальный прогноз.";$("pair").value=b.pair;await refresh();}else{$("autoBest").textContent="Подходящего сигнала нет. ИИ пропускает вход.";}$("autoStatus").textContent="Автопилот включён · проверено пар: "+d.scanned+" · подходящих сигналов: "+d.candidates+" · следующий цикл примерно через минуту.";}catch(e){$("autoStatus").textContent="Ошибка автосканирования: "+e.message;}finally{autoBusy=false;}}
+async function autoScan(){if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары…";try{const d=await get("/api/auto_scan");if(d.best){const b=d.best;$("autoBest").textContent="Лучший сигнал: "+b.pair+" · "+(b.direction==="UP"?"ВВЕРХ":"ВНИЗ")+" · согласие индикаторов "+b.confidence+"%. Сохранён как виртуальный прогноз.";$("pair").value=b.pair;await refresh();}else{$("autoBest").textContent="Подходящего сигнала нет. ИИ пропускает вход."}$("autoStatus").textContent="Автопилот включён · проверено пар: "+d.scanned+" · подходящих сигналов: "+d.candidates+" · следующий цикл примерно через минуту.";}catch(e){$("autoStatus").textContent="Ошибка автосканирования: "+e.message;}finally{autoBusy=false;}}
 $("autoToggle").addEventListener("click",()=>{autoOn=!autoOn;$("autoToggle").textContent=autoOn?"Остановить автопилот":"Запустить автопилот";if(autoOn){autoScan();autoTimer=setInterval(autoScan,60000);$("autoStatus").textContent="Автопилот запускается…";}else{clearInterval(autoTimer);$("autoStatus").textContent="Автопилот остановлен.";}});
+$("openCalc").addEventListener("click",()=>{$("sxCalcOverlay").classList.add("open");$("sxCalcOverlay").setAttribute("aria-hidden","false")});
+$("closeCalc").addEventListener("click",()=>{$("sxCalcOverlay").classList.remove("open");$("sxCalcOverlay").setAttribute("aria-hidden","true")});
+$("sxCalcOverlay").addEventListener("click",e=>{if(e.target===$("sxCalcOverlay"))$("closeCalc").click()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("sxCalcOverlay").classList.contains("open"))$("closeCalc").click()});
 loadPairs().then(refresh).catch(e=>$("details").textContent=e.message);setInterval(refresh,15000);
 </script></body></html>
