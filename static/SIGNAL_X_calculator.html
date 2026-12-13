@@ -1,104 +1,50 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SIGNAL X — Калькулятор</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--line:#26334d;--muted:#93a4bd;--txt:#edf3ff;--blue:#6ea8fe;--green:#32c48d;--red:#ff667a;--amber:#f5c46b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 Inter,Segoe UI,Arial,sans-serif}
-.wrap{max-width:1180px;margin:auto;padding:22px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.brand{font-size:24px;font-weight:800;letter-spacing:.5px}.brand span{color:var(--blue)}.sub{color:var(--muted);font-size:12px;margin-top:3px}.pill{border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--green);font-size:12px}
-h2{font-size:17px;margin:0 0 14px}.layout{display:grid;grid-template-columns: minmax(270px,360px) 1fr;gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px;min-width:0}.field{margin:13px 0}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}input,select{width:100%;background:#0b1427;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:15px;outline:none}input:focus,select:focus{border-color:var(--blue)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btns{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid var(--line);background:#19243a;color:var(--txt);border-radius:10px;padding:10px 13px;cursor:pointer;font-weight:650}.btn.primary{background:var(--blue);color:#071326;border-color:var(--blue)}.btn.win{background:#123a32;border-color:#246b59;color:#8ce5c5}.btn.loss{background:#421f2a;border-color:#783345;color:#ff9aaa}.btn:disabled{opacity:.45;cursor:not-allowed}.next{background:#0b1427;border:1px solid var(--line);border-radius:13px;padding:15px;margin-top:15px}.next .amount{font-size:32px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}.muted{color:var(--muted);font-size:12px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:15px}.stat{background:#0b1427;border:1px solid var(--line);border-radius:12px;padding:12px}.stat .v{font-size:20px;font-weight:750;margin-top:5px;font-variant-numeric:tabular-nums}.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:570px;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:600}.empty{text-align:center;color:var(--muted);padding:28px}.notice{margin-top:12px;color:var(--muted);font-size:12px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-@media(max-width:760px){.wrap{padding:14px}.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.top{align-items:flex-start}.brand{font-size:21px}}
-</style>
-</head>
-<body>
-<div class="wrap">
+.wrap{max-width:1180px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.brand{font-size:23px;font-weight:800}.brand span{color:var(--blue)}.sub{color:var(--muted);font-size:12px;margin-top:3px}.pill{border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--green);font-size:12px}
+h2{font-size:17px;margin:0 0 14px}.layout{display:grid;grid-template-columns:minmax(270px,360px) 1fr;gap:15px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+.field{margin:12px 0}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}input,select{width:100%;background:#0b1427;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:15px;outline:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btns{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid var(--line);background:#19243a;color:var(--txt);border-radius:10px;padding:10px 13px;cursor:pointer;font-weight:650}.btn.win{background:#123a32;border-color:#246b59;color:#8ce5c5}.btn.loss{background:#421f2a;border-color:#783345;color:#ff9aaa}.btn:disabled{opacity:.45;cursor:not-allowed}
+.next{background:#0b1427;border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:14px}.next .amount{font-size:31px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}.muted{color:var(--muted);font-size:12px}.coverage{margin-top:12px;padding:12px;border:1px solid #344664;background:#101c32;border-radius:12px}.coverage strong{color:var(--green)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:14px}.stat{background:#0b1427;border:1px solid var(--line);border-radius:12px;padding:11px}.stat .v{font-size:19px;font-weight:750;margin-top:5px;font-variant-numeric:tabular-nums}.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:550px;font-size:13px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:600}.empty{text-align:center;color:var(--muted);padding:25px}.notice{margin-top:12px;color:var(--muted);font-size:12px}
+@media(max-width:760px){.wrap{padding:13px}.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.top{align-items:flex-start}}
+</style></head><body><div class="wrap">
 <header class="top"><div><div class="brand">SIGNAL <span>X</span></div><div class="sub">КАЛЬКУЛЯТОР СЕССИИ · РУЧНОЙ УЧЁТ СДЕЛОК</div></div><div class="pill">● РУЧНОЙ РЕЖИМ</div></header>
 <div class="layout">
-<section class="panel">
-<h2>Настройки расчёта</h2>
+<section class="panel"><h2>Настройки расчёта</h2>
 <div class="field"><label for="mode">Режим</label><select id="mode"><option>Демо</option><option>Реальный</option></select></div>
-<div class="grid2">
-<div class="field"><label for="balance">Баланс счёта ($)</label><input id="balance" type="number" min="0" step="0.01" value="1000"></div>
-<div class="field"><label for="payout">Выплата (%)</label><input id="payout" type="number" min="1" max="200" step="1" value="84"></div>
-</div>
-<div class="field"><label for="strategy">Стратегия</label><select id="strategy"><option value="fixed">Фиксированная ставка</option><option value="martingale">Мартингейл с возвратом потерь</option></select></div>
-<div class="grid2">
-<div class="field"><label for="base">Начальная ставка ($)</label><input id="base" type="number" min="0.01" step="0.01" value="10"></div>
-<div class="field"><label for="target">Целевая прибыль ($)</label><input id="target" type="number" min="0.01" step="0.01" value="10"></div>
-</div>
-<div class="field"><label for="maxsteps">Максимум шагов Мартингейла</label><select id="maxsteps"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></div>
-<div class="next"><div class="muted">РЕКОМЕНДУЕМАЯ СУММА СЛЕДУЮЩЕЙ СДЕЛКИ</div><div class="amount" id="nextAmount">$10.00</div><div class="muted" id="nextInfo">Шаг 1 · после победы серия сбрасывается</div></div>
-<div class="actions"><button class="btn win" id="winBtn">✓ Победа</button><button class="btn loss" id="lossBtn">✕ Поражение</button></div>
-<div class="actions"><button class="btn" id="resetBtn">Новая серия</button><button class="btn" id="clearBtn">Очистить журнал</button></div>
-<div class="notice">Калькулятор не подключается к Pocket Option и не открывает сделки. Результат каждой сделки вводится вручную.</div>
+<div class="grid2"><div class="field"><label for="balance">Баланс счёта ($)</label><input id="balance" type="number" min="0" step=".01" value="1000"></div><div class="field"><label for="payout">Выплата (%)</label><input id="payout" type="number" min="1" max="200" step="1" value="84"></div></div>
+<div class="field"><label for="strategy">Расчёт следующей ставки</label><select id="strategy"><option value="fixed">Фиксированная ставка</option><option value="cover" selected>Перекрыть потери и получить прибыль</option></select></div>
+<div class="grid2"><div class="field"><label for="base">Базовая ставка ($)</label><input id="base" type="number" min=".01" step=".01" value="10"></div><div class="field"><label for="target">Желаемая чистая прибыль ($)</label><input id="target" type="number" min="0" step=".01" value="1"></div></div>
+<div class="next"><div class="muted">СЛЕДУЮЩАЯ СТАВКА</div><div class="amount" id="nextAmount">$10.00</div><div class="muted" id="nextInfo">Фиксированная ставка</div>
+<div class="coverage"><div class="muted">Расчёт перекрытия</div><div id="coverLine">Пока нет проигрышей.</div><div class="muted" id="coverDetail"></div></div></div>
+<div class="btns" style="margin-top:13px"><button class="btn win" id="winBtn">✓ Победа</button><button class="btn loss" id="lossBtn">✕ Поражение</button></div>
+<div class="btns" style="margin-top:9px"><button class="btn" id="resetBtn">Сбросить серию</button><button class="btn" id="clearBtn">Новая сессия</button></div>
+<div class="notice">После проигрыша сумма потерь накапливается. Следующая ставка рассчитывается так, чтобы её чистая выплата покрыла все потери серии и дала указанную прибыль. Сделки открываются вручную.</div>
 </section>
-<section class="panel">
-<h2>Статистика сессии</h2>
-<div class="stats">
-<div class="stat"><div class="muted">Баланс</div><div class="v" id="balanceStat">$1,000.00</div></div>
-<div class="stat"><div class="muted">Результат</div><div class="v" id="profitStat">$0.00</div></div>
-<div class="stat"><div class="muted">Победы / поражения</div><div class="v" id="wlStat">0 / 0</div></div>
-<div class="stat"><div class="muted">Успешность</div><div class="v" id="rateStat">—</div></div>
-</div>
-<div class="grid2" style="margin-bottom:14px">
-<div class="stat"><div class="muted">Потери в текущей серии</div><div class="v red" id="lossStat">$0.00</div></div>
-<div class="stat"><div class="muted">Текущий шаг</div><div class="v blue" id="stepStat">1</div></div>
-</div>
-<h2>История сделок</h2>
-<div class="tablewrap"><table><thead><tr><th>№</th><th>Ставка</th><th>Результат</th><th>Прибыль / убыток</th><th>Баланс</th><th>Шаг</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">Сделок пока нет</td></tr></tbody></table></div>
-</section>
-</div>
-</div>
+<section class="panel"><h2>Статистика сессии</h2>
+<div class="stats"><div class="stat"><div class="muted">Баланс</div><div class="v" id="balanceStat">$1,000.00</div></div><div class="stat"><div class="muted">Результат</div><div class="v" id="profitStat">$0.00</div></div><div class="stat"><div class="muted">Победы / поражения</div><div class="v" id="wlStat">0 / 0</div></div><div class="stat"><div class="muted">Успешность</div><div class="v" id="rateStat">—</div></div></div>
+<div class="grid2" style="margin-bottom:13px"><div class="stat"><div class="muted">Неперекрытые потери серии</div><div class="v red" id="lossStat">$0.00</div></div><div class="stat"><div class="muted">Сделок в серии</div><div class="v blue" id="stepStat">0</div></div></div>
+<h2>История сделок</h2><div class="tablewrap"><table><thead><tr><th>№</th><th>Ставка</th><th>Результат</th><th>Прибыль / убыток</th><th>Баланс</th><th>Потери серии после</th></tr></thead><tbody id="history"><tr><td colspan="6" class="empty">Сделок пока нет</td></tr></tbody></table></div>
+</section></div></div>
 <script>
-(()=>{
-const $=id=>document.getElementById(id);
-let trades=[],balance=1000,seriesLoss=0,step=1,wins=0,losses=0,profit=0;
-const money=n=>'$'+Number(n).toFixed(2);
-const num=id=>Math.max(0,Number($(id).value)||0);
-function stake(){
- const base=Math.max(.01,num('base')), payout=Math.max(1,num('payout'))/100;
- if($('strategy').value==='fixed') return base;
- return (seriesLoss+num('target'))/payout;
-}
-function render(){
- const max=Number($('maxsteps').value), amount=stake(), stopped=$('strategy').value==='martingale'&&step>max;
- $('nextAmount').textContent=stopped?'СЕРИЯ ОСТАНОВЛЕНА':money(amount);
- $('nextInfo').textContent=stopped?`Достигнут лимит ${max} шагов · начни новую серию`:`Шаг ${step} из ${max} · выплата ${num('payout')}%`;
- $('balanceStat').textContent=money(balance);
- $('profitStat').textContent=money(profit);
- $('profitStat').className='v '+(profit>=0?'green':'red');
- $('wlStat').textContent=`${wins} / ${losses}`;
- $('rateStat').textContent=(wins+losses)?(wins/(wins+losses)*100).toFixed(1)+'%':'—';
- $('lossStat').textContent=money(seriesLoss);
- $('stepStat').textContent=step;
- $('winBtn').disabled=amount>balance||stopped;
- $('lossBtn').disabled=amount>balance||stopped;
- const body=$('history');
- body.innerHTML=trades.length?trades.slice().reverse().map(t=>`<tr><td>${t.n}</td><td>${money(t.stake)}</td><td class="${t.win?'green':'red'}">${t.win?'Победа':'Поражение'}</td><td class="${t.delta>=0?'green':'red'}">${t.delta>=0?'+':''}${money(t.delta)}</td><td>${money(t.balance)}</td><td>${t.step}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Сделок пока нет</td></tr>';
-}
-function record(win){
- if($('strategy').value==='martingale'&&step>Number($('maxsteps').value)){alert('Лимит шагов достигнут. Начни новую серию.');return}
- const s=stake();
- if(s>balance){alert('Недостаточно средств на указанном балансе.');return}
- const usedStep=step, payout=Math.max(1,num('payout'))/100;
- const delta=win?s*payout:-s;
- balance+=delta;profit+=delta;
- if(win){wins++;seriesLoss=0;step=1}else{losses++;seriesLoss+=s;step++}
- trades.push({n:trades.length+1,stake:s,win,delta,balance,step:usedStep});
- render();
-}
-$('winBtn').addEventListener('click',()=>record(true));
-$('lossBtn').addEventListener('click',()=>record(false));
-$('resetBtn').addEventListener('click',()=>{seriesLoss=0;step=1;render()});
-$('clearBtn').addEventListener('click',()=>{if(confirm('Удалить всю историю этой сессии?')){trades=[];wins=0;losses=0;profit=0;seriesLoss=0;step=1;balance=num('balance');render()}});
-['balance','payout','strategy','base','target','maxsteps'].forEach(id=>$(id).addEventListener('input',()=>{
- if(id==='balance'&&trades.length===0)balance=num('balance');
- render();
-}));
-balance=num('balance');render();
+(()=>{const $=id=>document.getElementById(id);let trades=[],balance=1000,startBalance=1000,seriesLoss=0,wins=0,losses=0,profit=0,step=0;
+const money=n=>'$'+Number(n).toFixed(2),val=id=>Math.max(0,Number($(id).value)||0);
+function calc(){const payout=Math.max(1,val('payout'))/100,base=Math.max(.01,val('base')),target=val('target');if($('strategy').value==='fixed')return base;return (seriesLoss+target)/payout}
+function render(){const payout=Math.max(1,val('payout'))/100,amount=calc(),target=val('target'),required=seriesLoss+target;
+$('nextAmount').textContent=money(amount);$('nextInfo').textContent=$('strategy').value==='fixed'?'Фиксированная ставка':`Покрытие потерь ${money(seriesLoss)} + цель ${money(target)} при выплате ${val('payout')}%`;
+$('coverLine').innerHTML=seriesLoss?`Чтобы покрыть <strong>${money(seriesLoss)}</strong> и получить чистыми <strong>${money(target)}</strong>, нужна ставка <strong>${money(required/payout)}</strong>.`:`Пока нет проигрышей. После первой неудачи здесь появится сумма для перекрытия.`;
+$('coverDetail').textContent=seriesLoss?`При победе чистая выплата будет около ${money(amount*payout)}; после вычета потерь серии останется ${money(amount*payout-seriesLoss)}.`:`Пример: при потере $10 и выплате ${val('payout')}% ставка для безубытка — ${money(10/payout)}. Для прибыли $1 — ${money(11/payout)}.`;
+$('balanceStat').textContent=money(balance);$('profitStat').textContent=money(profit);$('profitStat').className='v '+(profit>=0?'green':'red');$('wlStat').textContent=`${wins} / ${losses}`;$('rateStat').textContent=wins+losses?(wins/(wins+losses)*100).toFixed(1)+'%':'—';$('lossStat').textContent=money(seriesLoss);$('stepStat').textContent=step;
+$('winBtn').disabled=amount>balance;$('lossBtn').disabled=amount>balance;
+$('history').innerHTML=trades.length?trades.slice().reverse().map(t=>`<tr><td>${t.n}</td><td>${money(t.stake)}</td><td class="${t.win?'green':'red'}">${t.win?'Победа':'Поражение'}</td><td class="${t.delta>=0?'green':'red'}">${t.delta>=0?'+':''}${money(t.delta)}</td><td>${money(t.balance)}</td><td>${money(t.lossAfter)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Сделок пока нет</td></tr>'}
+function record(win){const s=calc();if(s>balance){alert('Недостаточно средств на указанном балансе.');return}const payout=Math.max(1,val('payout'))/100,delta=win?s*payout:-s;balance+=delta;profit+=delta;if(win){wins++;seriesLoss=0;step=0}else{losses++;seriesLoss+=s;step++}trades.push({n:trades.length+1,stake:s,win,delta,balance,lossAfter:seriesLoss});render()}
+$('winBtn').onclick=()=>record(true);$('lossBtn').onclick=()=>record(false);$('resetBtn').onclick=()=>{seriesLoss=0;step=0;render()};
+$('clearBtn').onclick=()=>{if(confirm('Начать новую сессию и очистить журнал?')){trades=[];wins=0;losses=0;profit=0;seriesLoss=0;step=0;balance=val('balance');startBalance=balance;render()}};
+['balance','payout','strategy','base','target'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='balance'&&trades.length===0)balance=val('balance');render()}));balance=val('balance');startBalance=balance;render();
 })();
-</script>
-</body>
-</html>
+</script></body></html>
