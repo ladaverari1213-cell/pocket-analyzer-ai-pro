@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Analyzer AI PRO V6</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--line:#26334d;--muted:#93a4bd;--txt:#edf3ff;--blue:#6ea8fe;--green:#32c48d;--red:#ff667a;--amber:#f5c46b}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#111a2c);color:var(--txt);font:15px system-ui,Segoe UI,Arial}
+main{max-width:1120px;margin:auto;padding:22px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:clamp(22px,4vw,32px);margin:0}.sub{color:var(--muted);margin-top:5px}.pill{border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--green);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}.card{background:rgba(19,27,46,.95);border:1px solid var(--line);border-radius:16px;padding:17px;min-width:0}.signal{grid-column:span 5}.stats{grid-column:span 7}.wide{grid-column:span 12}.half{grid-column:span 6}
+h2{font-size:16px;margin:0 0 14px}.muted{color:var(--muted)}.big{font-size:38px;font-weight:800;letter-spacing:.5px;margin:9px 0}.up{color:var(--green)}.down{color:var(--red)}.wait{color:var(--amber)}
+select,button{background:#1b2942;color:var(--txt);border:1px solid #344664;border-radius:10px;padding:10px 12px;font:inherit}
+button{cursor:pointer;background:#2456a6;border:0}button:hover{filter:brightness(1.15)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric{background:#0d1526;border-radius:12px;padding:12px}.metric b{display:block;font-size:23px;margin-top:5px}.metric small{color:var(--muted)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #26334d}.row:last-child{border:0}
+.bar{height:8px;background:#25334b;border-radius:20px;overflow:hidden;margin-top:7px}.bar i{display:block;height:100%;background:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}
+.notice{color:var(--muted);font-size:12px;line-height:1.5}.status{margin-top:12px;color:var(--muted);font-size:13px}
+@media(max-width:760px){main{padding:13px}.signal,.stats,.half{grid-column:span 12}.metrics{grid-template-columns:repeat(2,1fr)}.big{font-size:32px}}
+</style></head>
+<body><main>
+<header class="top"><div><h1>Pocket Analyzer <span style="color:var(--blue)">AI PRO V7</span></h1><div class="sub">AUTO PILOT DEMO · Forex · 1 минута · без OTC</div></div><div class="pill">● ЛОКАЛЬНЫЙ РЕЖИМ</div></header>
+<div class="top"><div><label for="pair">Валютная пара&nbsp;</label><select id="pair"></select></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="autoToggle">Запустить автопилот</button><button id="refresh">Обновить анализ</button></div></div>
+<div class="card wide" style="margin-bottom:14px"><h2>Автопилот демо</h2><div id="autoStatus" class="status">Выключен. При запуске программа просматривает все валютные пары и сохраняет виртуальные прогнозы.</div><div id="autoBest" class="status"></div></div>
+<section class="grid">
+<div class="card signal"><h2>Текущий прогноз</h2><div id="direction" class="big wait">ЗАГРУЗКА…</div><div id="price" class="muted">Получение закрытых свечей…</div><div class="status" id="signalTime"></div><div class="status" id="source"></div></div>
+<div class="card stats"><h2>Результаты обучения</h2><div class="metrics">
+<div class="metric"><small>WIN</small><b class="up" id="wins">—</b></div><div class="metric"><small>LOSS</small><b class="down" id="losses">—</b></div><div class="metric"><small>Проверено</small><b id="settled">—</b></div><div class="metric"><small>Точность</small><b id="accuracy">—</b></div></div><p class="notice" id="statsNote">Точность появится после закрытых прогнозов. Нужна выборка, а не 5–10 сигналов.</p></div>
+<div class="card half"><h2>Адаптивные веса стратегий</h2><div id="weights"></div><p class="notice">После каждого закрытого прогноза вес компонентов немного повышается или понижается. Границы веса ограничены.</p></div>
+<div class="card half"><h2>Подтверждения текущего анализа</h2><div id="components"></div><p class="notice">Процент согласия индикаторов — не вероятность выигрыша.</p></div>
+<div class="card wide"><h2>История прогнозов</h2><div style="overflow:auto"><table><thead><tr><th>Направление</th><th>Статус</th><th>Вход</th><th>Выход через 60 сек.</th><th>Согласие</th></tr></thead><tbody id="history"><tr><td colspan="5" class="muted">Пока нет истории</td></tr></tbody></table></div></div>
+<div class="card wide"><h2>Состояние источников</h2><div id="details" class="notice">Ожидание данных…</div></div>
+</section>
+<p class="notice" style="margin-top:16px">ВАЖНО: V7 работает в режиме PAPER ONLY — виртуальные прогнозы и проверка результата внутри программы. Она НЕ входит в аккаунт Pocket Option и НЕ открывает там сделки. Бесплатные котировки могут отличаться от котировок брокера. Адаптивные веса — простая онлайн-коррекция правил, а не обученная нейросеть; точность и прибыль не гарантируются.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);let busy=false,autoOn=false,autoBusy=false,autoTimer=null;
+const names={trend:"Тренд EMA",macd:"MACD",momentum:"Импульс",rsi:"RSI",candle:"Свеча"};
+function fmt(v){return v==null?"—":Number(v).toFixed(5)}
+async function get(url){const r=await fetch(url);const j=await r.json();if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
+async function loadPairs(){const pairs=await get("/api/pairs");$("pair").innerHTML=pairs.map(p=>`<option>${p}</option>`).join("");}
+function renderStats(s){$("wins").textContent=s.wins;$("losses").textContent=s.losses;$("settled").textContent=s.settled;$("accuracy").textContent=s.accuracy==null?"—":s.accuracy+"%";$("statsNote").textContent=s.note+(s.settled<30?" До 30+ закрытых исходов статистика предварительная.":"")}
+function renderWeights(w){$("weights").innerHTML=Object.entries(w||{}).map(([k,v])=>`<div class="row"><span>${names[k]||k}</span><b>${Number(v).toFixed(2)}×</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,(v/1.8)*100))}%"></i></div>`).join("")}
+function renderComponents(c){$("components").innerHTML=Object.entries(c||{}).map(([k,v])=>`<div class="row"><span>${names[k]||k}</span><b class="${v==="UP"?"up":v==="DOWN"?"down":"muted"}">${v==="UP"?"ВВЕРХ":v==="DOWN"?"ВНИЗ":"НЕЙТРАЛЬНО"}</b></div>`).join("")}
+async function refresh(){if(busy)return;busy=true;$("refresh").disabled=true;try{
+ const pair=$("pair").value;const d=await get("/api/analyze?pair="+encodeURIComponent(pair));
+ const dir=$("direction");dir.textContent=d.direction==="UP"?"ВВЕРХ":d.direction==="DOWN"?"ВНИЗ":"ОЖИДАНИЕ";dir.className="big "+(d.direction==="UP"?"up":d.direction==="DOWN"?"down":"wait");
+ $("price").textContent="Цена закрытия: "+fmt(d.price)+" · RSI: "+(d.rsi??"—")+" · Согласие: "+d.confidence+"%";
+ $("signalTime").textContent=d.signal_time?"Время сигнала: "+new Date(d.signal_time*1000).toLocaleTimeString():"Сигнал не сформирован";
+ $("source").textContent="Источник: "+d.source+" · Возраст данных: "+d.data_age_seconds+" сек.";
+ renderStats(d.learning);renderWeights(d.learning.weights);renderComponents(d.components);
+ $("details").textContent=d.source_notice+" "+(d.fresh?"Данные свежие.":"Данные устарели — прогноз заблокирован.")+" "+(d.settled_now?("Автоматически закрыто прогнозов: "+d.settled_now):"");
+ const h=await get("/api/history?pair="+encodeURIComponent(pair));
+ $("history").innerHTML=h.length?h.map(x=>`<tr><td class="${x.direction==="UP"?"up":"down"}">${x.direction==="UP"?"ВВЕРХ":"ВНИЗ"}</td><td>${x.outcome==="WIN"?"WIN":x.outcome==="LOSS"?"LOSS":x.outcome==="DRAW"?"НИЧЬЯ":"ОЖИДАЕТ"}</td><td>${fmt(x.entry_price)}</td><td>${fmt(x.exit_price)}</td><td>${x.confidence}%</td></tr>`).join(""):`<tr><td colspan="5" class="muted">Пока нет закрытых прогнозов</td></tr>`;
+ }catch(e){$("direction").textContent="НЕТ ДАННЫХ";$("direction").className="big wait";$("details").textContent=e.message}
+ finally{busy=false;$("refresh").disabled=false}}
+$("refresh").addEventListener("click",refresh);$("pair").addEventListener("change",refresh);
+async function autoScan(){if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары…";try{const d=await get("/api/auto_scan");if(d.best){const b=d.best;$("autoBest").textContent="Лучший сигнал: "+b.pair+" · "+(b.direction==="UP"?"ВВЕРХ":"ВНИЗ")+" · согласие индикаторов "+b.confidence+"%. Сохранён как виртуальный прогноз.";$("pair").value=b.pair;await refresh();}else{$("autoBest").textContent="Подходящего сигнала нет. ИИ пропускает вход.";}$("autoStatus").textContent="Автопилот включён · проверено пар: "+d.scanned+" · подходящих сигналов: "+d.candidates+" · следующий цикл примерно через минуту.";}catch(e){$("autoStatus").textContent="Ошибка автосканирования: "+e.message;}finally{autoBusy=false;}}
+$("autoToggle").addEventListener("click",()=>{autoOn=!autoOn;$("autoToggle").textContent=autoOn?"Остановить автопилот":"Запустить автопилот";if(autoOn){autoScan();autoTimer=setInterval(autoScan,60000);$("autoStatus").textContent="Автопилот запускается…";}else{clearInterval(autoTimer);$("autoStatus").textContent="Автопилот остановлен.";}});
+loadPairs().then(refresh).catch(e=>$("details").textContent=e.message);setInterval(refresh,15000);
+</script></body></html>
