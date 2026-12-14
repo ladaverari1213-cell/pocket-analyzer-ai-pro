@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIGNAL X</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#101d31;--panel2:#0c1729;--line:#243956;--muted:#91a5c1;--txt:#edf4ff;--blue:#69a8ff;--blue2:#2e6dcc;--green:#32c48d;--red:#ff667a;--amber:#f5c46b}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 12% -8%,#1b3961 0,transparent 38%),radial-gradient(ellipse at 90% 10%,#102746 0,transparent 32%),#07101d;color:var(--txt);font:14px/1.5 Inter,Segoe UI,Arial,sans-serif}
+button,select,input{font:inherit}button{cursor:pointer}
+.shell{max-width:1500px;margin:auto;padding:26px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;padding:4px 2px 18px;border-bottom:1px solid #213752}
+.brand{font-size:29px;font-weight:900;letter-spacing:1.6px}.brand span{color:var(--blue)}
+.sub{color:#8da6c5;font-size:10px;letter-spacing:1.7px;margin-top:5px}
+.right{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.pill{border:1px solid #28533f;color:var(--green);border-radius:30px;padding:8px 13px;font-size:10px;font-weight:800;letter-spacing:1px;background:linear-gradient(135deg,#10291f,#102238)}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.nav button,.btn{border:1px solid #29415f;background:linear-gradient(180deg,#172b46,#102039);color:var(--txt);border-radius:11px;padding:10px 16px;font-weight:700;transition:.18s ease}
+.nav button:hover,.btn:hover{border-color:#5b9df4;transform:translateY(-1px)}
+.nav button.active,.btn.primary{background:linear-gradient(135deg,#347bd3,#20549a);border-color:#5799ec;box-shadow:0 7px 20px #1c5ca944}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.card{background:linear-gradient(145deg,rgba(18,34,57,.97),rgba(10,22,39,.98));border:1px solid #263d5b;border-radius:19px;padding:19px;min-width:0;box-shadow:0 16px 38px #0003,inset 0 1px #ffffff08}
+.balance{grid-column:span 4;min-height:190px;background:radial-gradient(ellipse at 90% 0%,#244d7c66,transparent 55%),linear-gradient(145deg,#142c49,#0b192c)}
+.chartcard{grid-column:span 8;min-height:190px}.wide{grid-column:span 12}.half{grid-column:span 6}.third{grid-column:span 4}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0;font-weight:750;letter-spacing:.15px}.muted{color:var(--muted)}
+.eyebrow{font-size:10px;color:#91a9c8;letter-spacing:1.25px;text-transform:uppercase;font-weight:700}
+.balanceValue{font-size:42px;font-weight:900;letter-spacing:-1.6px;margin:12px 0 3px;text-shadow:0 5px 22px #0005}
+.balanceHint{font-size:11px;color:#91a9c8}.blue{color:var(--blue)}.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+.chart{width:100%;height:125px;display:block}.chartEmpty{height:125px;display:grid;place-items:center;color:var(--muted);font-size:12px;border:1px dashed #36506f;border-radius:13px;background:#08152588}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.select{background:#091729;color:var(--txt);border:1px solid #344d6d;border-radius:10px;padding:10px 12px;min-width:145px;outline:none}
+.select:focus,input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #69a8ff20}
+.metricgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.metric{background:linear-gradient(145deg,#0d1d32,#0a1728);border:1px solid #263e5c;border-radius:13px;padding:13px}
+.metric small{color:#91a5c1;font-size:10px;letter-spacing:.6px;font-weight:700}
+.metric b{display:block;font-size:23px;margin-top:5px;font-variant-numeric:tabular-nums}
+.pairs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.pair{background:linear-gradient(145deg,#10233b,#0b192b);border:1px solid #263e5b;border-radius:14px;padding:13px;cursor:pointer;min-width:0;transition:.18s ease}
+.pair:hover,.pair.selected{border-color:#69a8ff;background:linear-gradient(145deg,#17365a,#10233d);box-shadow:0 8px 20px #0003;transform:translateY(-2px)}
+.pair strong{display:block;font-size:13px;letter-spacing:.3px}.pair .dir{font-size:11px;margin-top:8px;font-weight:850;letter-spacing:.4px}.pair .price{font-size:11px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis}
+.bigSignal{font-size:35px;font-weight:900;margin:8px 0;letter-spacing:.2px}
+.signalbox{background:linear-gradient(145deg,#0b1c30,#091626);border:1px solid #2b4564;border-radius:15px;padding:16px}
+.status{font-size:12px;color:#9aadc7;margin-top:8px;line-height:1.55}
+.rows .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #203752}.rows .row:last-child{border:0}
+.bar{height:6px;background:#263b56;border-radius:20px;overflow:hidden;margin:5px 0 10px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#397bd0,#75b4ff);border-radius:20px}
+table{width:100%;border-collapse:collapse;min-width:580px;font-size:12px}
+td,th{text-align:left;padding:11px 9px;border-bottom:1px solid #203752;white-space:nowrap}
+th{color:#9aadc7;font-weight:700;font-size:10px;letter-spacing:.7px;text-transform:uppercase}
+tbody tr:hover{background:#ffffff06}
+.tablewrap{overflow:auto;border:1px solid #203752;border-radius:12px}
+.notice{font-size:11px;color:#8da2bf;line-height:1.6;margin-top:14px}
+.hidden{display:none!important}.tabpanel{display:none}.tabpanel.active{display:block}
+.iframeWrap{height:calc(100vh - 180px);min-height:650px;border:1px solid #2b4564;border-radius:17px;overflow:hidden;background:var(--panel);box-shadow:0 16px 38px #0003}
+iframe{width:100%;height:100%;border:0;background:var(--bg)}
+@media(max-width:1000px){.balance,.chartcard{grid-column:span 12}.pairs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.shell{padding:13px}.top{align-items:flex-start;margin-bottom:16px;padding-bottom:14px}.brand{font-size:24px}.sub{font-size:9px;letter-spacing:1px}.balanceValue{font-size:35px}.half,.third{grid-column:span 12}.metricgrid{grid-template-columns:repeat(2,1fr)}.pairs{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:15px;border-radius:16px}.nav button{padding:9px 12px;font-size:12px}.iframeWrap{height:calc(100vh - 145px);min-height:600px}}
+@media(max-width:380px){.shell{padding:10px}.balanceValue{font-size:31px}.pair{padding:10px}.metric b{font-size:20px}}
+
+/* SIGNAL X cinematic intro */
+#sxIntro{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at center,#102b4d 0%,#08172b 38%,#030914 78%);opacity:1;visibility:visible;transition:opacity .85s ease,visibility .85s ease}
+#sxIntro.sx-leave{opacity:0;visibility:hidden;pointer-events:none}
+#sxIntro .sx-tunnel{position:absolute;width:min(78vw,78vh);height:min(78vw,78vh);border-radius:50%;border:1px solid #6aaeff55;box-shadow:0 0 35px #3489ed33,inset 0 0 55px #3489ed22;animation:sxTunnel 3s ease-in-out infinite}
+#sxIntro .sx-tunnel:before,#sxIntro .sx-tunnel:after{content:"";position:absolute;inset:12%;border-radius:50%;border:1px solid #7bbaff66;box-shadow:0 0 35px #4c9dff44,inset 0 0 40px #4c9dff22}
+#sxIntro .sx-tunnel:after{inset:25%;border-color:#9acbff88;animation:sxTunnelInner 2.4s ease-in-out infinite}
+#sxIntro .sx-rays{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,transparent 0deg 9deg,#63aaff12 9.5deg 10deg,transparent 10.5deg 18deg);animation:sxSpin 32s linear infinite;mask-image:radial-gradient(ellipse,black 0%,transparent 66%)}
+#sxIntro .sx-core{position:relative;text-align:center;padding:30px;animation:sxReveal 1.15s cubic-bezier(.16,.8,.25,1) both}
+#sxIntro .sx-logo{font-size:clamp(42px,8vw,82px);font-weight:950;letter-spacing:4px;color:#eef6ff;text-shadow:0 0 18px #65aaff99,0 0 55px #368cff66}
+#sxIntro .sx-logo span{color:#70b2ff}
+#sxIntro .sx-sub{margin-top:9px;color:#9bbce4;font-size:10px;letter-spacing:4px}
+#sxIntro .sx-line{width:190px;height:2px;margin:27px auto 0;background:#203d60;overflow:hidden;border-radius:4px}
+#sxIntro .sx-line i{display:block;width:40%;height:100%;background:#83bdff;box-shadow:0 0 12px #64aaff;animation:sxLoad 2.6s ease-in-out forwards}
+#sxIntro .sx-caption{margin-top:12px;color:#7897bd;font-size:9px;letter-spacing:2px}
+body.sx-intro-active{overflow:hidden}
+@keyframes sxTunnel{0%,100%{transform:scale(.72) rotate(0deg);opacity:.35}50%{transform:scale(1.13) rotate(18deg);opacity:.9}}
+@keyframes sxTunnelInner{0%,100%{transform:scale(.85);opacity:.35}50%{transform:scale(1.12);opacity:1}}
+@keyframes sxSpin{to{transform:rotate(360deg)}}
+@keyframes sxReveal{from{opacity:0;transform:scale(.82);filter:blur(12px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
+@keyframes sxLoad{from{transform:translateX(-110%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){#sxIntro .sx-tunnel,#sxIntro .sx-tunnel:after,#sxIntro .sx-rays,#sxIntro .sx-core,#sxIntro .sx-line i{animation:none}}
+
+
+/* Best forecast and ranked market scanner */
+.bestForecast{background:radial-gradient(ellipse at 92% 0%,#28558a55,transparent 55%),linear-gradient(145deg,#142d4b,#09182b);border:1px solid #4779b2;border-radius:17px;padding:20px;margin-bottom:16px;box-shadow:0 12px 30px #0003}
+.bestTop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bestTitle{font-size:11px;letter-spacing:1.5px;color:#a8c9ef;font-weight:800}
+.bestPair{font-size:28px;font-weight:900;margin-top:8px}
+.bestDirection{font-size:22px;font-weight:900;margin-top:4px}
+.bestMeta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bestMeta span{background:#071729aa;border:1px solid #36577d;border-radius:9px;padding:7px 10px;font-size:11px;color:#c5d8f0}
+.rankList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.rankItem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 12px;border:1px solid #29415f;background:#0b1a2c;border-radius:11px;min-width:0}
+.rankItem strong{font-size:12px}.rankItem small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.rankScore{font-weight:900;color:#9fc8ff;white-space:nowrap}
+.qualityTag{font-size:10px;font-weight:800;letter-spacing:.7px;border-radius:20px;padding:6px 10px;background:#102d4c;border:1px solid #4779b2;color:#b9d8ff}
+@media(max-width:600px){.rankList{grid-template-columns:1fr}.bestPair{font-size:24px}}
+
+</style>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="sx-intro-active">
+<div id="sxIntro" aria-label="Загрузка SIGNAL X">
+ <div class="sx-rays"></div><div class="sx-tunnel"></div>
+ <div class="sx-core"><div class="sx-logo">SIGNAL <span>X</span></div>
+ <div class="sx-sub">AI TRADING ANALYZER</div>
+ <div class="sx-line"><i></i></div><div class="sx-caption">ЗАПУСК СИСТЕМЫ</div></div>
+</div>
+
+<div class="shell">
+<header class="top">
+ <div><div class="brand">SIGNAL <span>X</span></div><div class="sub">SMART MARKET ANALYSIS · FOREX · 1 MIN · NO OTC</div></div>
+ <div class="right"><span class="pill">● PAPER MODE</span></div>
+</header>
+<nav class="nav">
+ <button class="active" data-tab="analysis">Главная</button>
+ <button data-tab="historyTab">История прогнозов</button>
+ <button data-tab="calculator">Калькулятор</button>
+</nav>
+
+<section id="analysis" class="tabpanel active">
+ <div class="grid">
+  <article class="card balance">
+   <div class="eyebrow">Демо-баланс · ручной учёт</div>
+   <div class="balanceValue" id="balanceValue">Не подключён</div>
+   <div class="balanceHint">Баланс Pocket Option не считывается автоматически</div>
+   <div class="toolbar" style="margin-top:16px"><input id="balanceInput" class="select" type="number" min="0" step=".01" placeholder="Ввести баланс" style="width:145px"><button class="btn" id="setBalance">Сохранить</button></div>
+  </article>
+  <article class="card chartcard">
+   <div class="cardhead"><h2>График цены · выбранная пара</h2><span class="eyebrow" id="chartPair">EUR/USD</span></div>
+   <div id="chartArea" class="chartEmpty">График появится после загрузки котировок</div>
+  </article>
+
+  <article class="card wide">
+   <div class="cardhead"><h2>Валютные пары</h2><span class="muted" id="pairsStatus">Данные загружаются по запросу</span></div>
+   <div class="pairs" id="pairCards"><div class="muted">Загрузка списка пар…</div></div>
+  </article>
+
+  <article class="card wide">
+   <div class="bestForecast">
+    <div class="bestTop"><div class="bestTitle">ЛУЧШИЙ ПРОГНОЗ СЕЙЧАС</div><span id="bestQuality" class="qualityTag">ОЖИДАНИЕ СКАНИРОВАНИЯ</span></div>
+    <div id="bestPair" class="bestPair">Проверяем валютные пары…</div>
+    <div id="bestDirection" class="bestDirection amber">НЕТ ПОДТВЕРЖДЁННОГО СИГНАЛА</div>
+    <div id="bestReason" class="status">Система сравнит доступные пары и покажет только кандидатов, прошедших строгий фильтр.</div>
+    <div class="bestMeta"><span id="bestAgreement">Согласие: —</span><span id="bestVotes">Подтверждения: —</span><span id="bestAge">Свежесть: —</span></div>
+   </div>
+   <div class="cardhead"><h2>Рейтинг валютных пар</h2><span class="eyebrow">Сильные выше</span></div>
+   <div id="rankList" class="rankList"><div class="muted">Ожидание первого сканирования…</div></div>
+   <p class="notice">Рейтинг отражает согласие индикаторов и качество фильтра, а не вероятность выигрыша. Если сильного сигнала нет, система рекомендует пропустить прогноз.</p>
+  </article>
+
+  <article class="card third">
+   <div class="cardhead"><h2>Текущий анализ</h2><select id="pair" class="select"></select></div>
+   <div class="signalbox"><div class="eyebrow">Прогноз на следующую минуту</div><div id="direction" class="bigSignal amber">ЗАГРУЗКА…</div><div id="price" class="muted">Ожидание закрытых свечей…</div><div class="status" id="signalTime"></div><div class="status" id="source"></div></div>
+   <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="refresh">Обновить анализ</button></div>
+  </article>
+
+  <article class="card third">
+   <div class="cardhead"><h2>Статистика сессии</h2><span class="eyebrow">По прогнозам</span></div>
+   <div class="metricgrid" style="grid-template-columns:repeat(2,1fr)">
+    <div class="metric"><small>WIN</small><b class="green" id="wins">—</b></div>
+    <div class="metric"><small>LOSS</small><b class="red" id="losses">—</b></div>
+    <div class="metric"><small>ЗАКРЫТО</small><b id="settled">—</b></div>
+    <div class="metric"><small>ТОЧНОСТЬ</small><b id="accuracy">—</b></div>
+   </div>
+   <div class="status" id="statsNote">Статистика появится после закрытия прогнозов.</div>
+  </article>
+
+  <article class="card third">
+   <div class="cardhead"><h2>Автопилот</h2><span class="eyebrow">PAPER ONLY</span></div>
+   <div id="autoStatus" class="status">Выключен. Сканирование создаёт только виртуальные прогнозы.</div>
+   <div id="autoBest" class="status"></div>
+   <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="autoToggle">Запустить автопилот</button></div>
+  </article>
+
+  <article class="card half">
+   <div class="cardhead"><h2>Адаптивные веса стратегий</h2></div><div id="weights" class="rows"></div>
+   <p class="notice">Веса корректируются после закрытия виртуальных прогнозов. Это простая адаптация правил, а не нейросеть.</p>
+  </article>
+  <article class="card half">
+   <div class="cardhead"><h2>Подтверждения индикаторов</h2></div><div id="components" class="rows"></div>
+   <p class="notice">Согласие индикаторов не является вероятностью выигрыша.</p>
+  </article>
+  <article class="card wide">
+   <div class="cardhead"><h2>Последние прогнозы</h2><button class="btn" id="openHistory">Вся история</button></div>
+   <div class="tablewrap"><table><thead><tr><th>Пара</th><th>Направление</th><th>Результат</th><th>Вход</th><th>Выход</th><th>Согласие</th></tr></thead><tbody id="historyPreview"><tr><td colspan="6" class="muted">Пока нет истории</td></tr></tbody></table></div>
+  </article>
+  <article class="card wide"><h2>Источники данных</h2><div id="details" class="status">Ожидание данных…</div></article>
+ </div>
+ <p class="notice">Важно: SIGNAL X работает только в режиме PAPER ONLY. Программа не подключается к аккаунту Pocket Option и не открывает реальные сделки. Бесплатные котировки могут отличаться от котировок брокера. Результаты не гарантируются.</p>
+</section>
+
+<section id="historyTab" class="tabpanel">
+ <article class="card">
+  <div class="cardhead"><h2>История виртуальных прогнозов</h2><select id="historyPair" class="select"><option value="">Все пары</option></select></div>
+  <div class="tablewrap"><table><thead><tr><th>Время</th><th>Пара</th><th>Направление</th><th>Статус</th><th>Вход</th><th>Выход</th><th>Согласие</th></tr></thead><tbody id="fullHistory"><tr><td colspan="7" class="muted">Загрузка…</td></tr></tbody></table></div>
+  <p class="notice">История содержит только виртуальные прогнозы, записанные приложением.</p>
+ </article>
+</section>
+
+<section id="calculator" class="tabpanel">
+ <div class="iframeWrap"><iframe src="/static/SIGNAL_X_calculator.html" title="Калькулятор SIGNAL X"></iframe></div>
+</section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let busy=false,autoOn=false,autoBusy=false,autoTimer=null,currentData=null,allPairs=[];
+const names={trend:"Тренд EMA",macd:"MACD",momentum:"Импульс",rsi:"RSI",candle:"Свеча"};
+function fmt(v){return v==null?"—":Number(v).toFixed(5)}
+function money(v){return Number(v).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})}
+async function get(url){const r=await fetch(url);let j;try{j=await r.json()}catch{throw Error("Сервер вернул некорректный ответ")}if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
+function directionText(d){return d==="UP"?"ВВЕРХ":d==="DOWN"?"ВНИЗ":"ОЖИДАНИЕ"}
+function dirClass(d){return d==="UP"?"green":d==="DOWN"?"red":"amber"}
+function renderChart(candles){
+ const area=$("chartArea");if(!Array.isArray(candles)||candles.length<2){area.className="chartEmpty";area.textContent="Недостаточно данных для графика";return}
+ const vals=candles.slice(-80).map(x=>Number(x.close)).filter(Number.isFinite);if(vals.length<2)return;
+ const min=Math.min(...vals),max=Math.max(...vals),span=max-min||1,w=900,h=115,p=5;
+ const points=vals.map((v,i)=>`${p+i/(vals.length-1)*(w-2*p)},${h-p-(v-min)/span*(h-2*p)}`).join(" ");
+ area.className="";area.innerHTML=`<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#69a8ff" stop-opacity=".28"/><stop offset="1" stop-color="#69a8ff" stop-opacity="0"/></linearGradient></defs><polygon points="${p},${h} ${points} ${w-p},${h}" fill="url(#areaFill)"/><polyline points="${points}" fill="none" stroke="#69a8ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function renderStats(s){$("wins").textContent=s.wins??0;$("losses").textContent=s.losses??0;$("settled").textContent=s.settled??0;$("accuracy").textContent=s.accuracy==null?"—":s.accuracy+"%";$("statsNote").textContent=s.note||"Статистика по закрытым прогнозам."}
+function renderWeights(w){$("weights").innerHTML=Object.entries(w||{}).map(([k,v])=>`<div class="row"><span>${names[k]||k}</span><b>${Number(v).toFixed(2)}×</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,(v/1.8)*100))}%"></i></div>`).join("")||"Нет данных"}
+function renderComponents(c){$("components").innerHTML=Object.entries(c||{}).map(([k,v])=>`<div class="row"><span>${names[k]||k}</span><b class="${dirClass(v)}">${v==="UP"?"ВВЕРХ":v==="DOWN"?"ВНИЗ":"НЕЙТРАЛЬНО"}</b></div>`).join("")||"Нет данных"}
+function renderRows(rows,target,withPair=false){
+ if(!rows?.length){target.innerHTML=`<tr><td colspan="${withPair?6:5}" class="muted">Пока нет истории</td></tr>`;return}
+ target.innerHTML=rows.map(x=>`<tr>${withPair?`<td>${x.pair||"—"}</td>`:""}<td class="muted">${x.signal_time?new Date(x.signal_time*1000).toLocaleString("ru-RU"):"—"}</td><td class="${dirClass(x.direction)}">${directionText(x.direction)}</td><td>${x.outcome==="WIN"?'<span class="green">WIN</span>':x.outcome==="LOSS"?'<span class="red">LOSS</span>':x.outcome==="DRAW"?"НИЧЬЯ":"ОЖИДАЕТ"}</td><td>${fmt(x.entry_price)}</td><td>${fmt(x.exit_price)}</td><td>${x.confidence??"—"}%</td></tr>`).join("");
+}
+async function refresh(){
+ if(busy)return;busy=true;$("refresh").disabled=true;
+ try{
+  const pair=$("pair").value;if(!pair)return;
+  const d=await get("/api/analyze?pair="+encodeURIComponent(pair));currentData=d;
+  $("direction").textContent=directionText(d.direction);$("direction").className="bigSignal "+dirClass(d.direction);
+  $("price").textContent="Цена: "+fmt(d.price)+" · RSI: "+(d.rsi??"—")+" · Согласие: "+d.confidence+"%";
+  $("signalTime").textContent=d.signal_time?"Время сигнала: "+new Date(d.signal_time*1000).toLocaleTimeString("ru-RU"):"Сигнал не сформирован";
+  $("source").textContent="Источник: "+(d.source||"—")+" · Возраст данных: "+(d.data_age_seconds??"—")+" сек.";
+  $("chartPair").textContent=pair;renderChart(d.candles);renderStats(d.learning||{});renderWeights(d.learning?.weights);renderComponents(d.components);
+  $("details").textContent=(d.source_notice||"")+" "+(d.fresh?"Данные свежие.":"Данные устарели — новый сигнал заблокирован.")+" "+(d.comparison?.status||"");
+  const h=await get("/api/history?pair="+encodeURIComponent(pair));
+  $("historyPreview").innerHTML=h.length?h.slice(0,7).map(x=>`<tr><td>${pair}</td><td class="${dirClass(x.direction)}">${directionText(x.direction)}</td><td>${x.outcome==="WIN"?'<span class="green">WIN</span>':x.outcome==="LOSS"?'<span class="red">LOSS</span>':x.outcome==="DRAW"?"НИЧЬЯ":"ОЖИДАЕТ"}</td><td>${fmt(x.entry_price)}</td><td>${fmt(x.exit_price)}</td><td>${x.confidence}%</td></tr>`).join(""):'<tr><td colspan="6" class="muted">Пока нет истории</td></tr>';
+ }catch(e){$("direction").textContent="НЕТ ДАННЫХ";$("direction").className="bigSignal amber";$("details").textContent=e.message}
+ finally{busy=false;$("refresh").disabled=false}
+}
+function renderPairCards(results){
+ const map=new Map((results||[]).map(x=>[x.pair,x]));
+ $("pairCards").innerHTML=allPairs.map(p=>{const x=map.get(p);return `<div class="pair ${p===$("pair").value?"selected":""}" data-pair="${p}"><strong>${p}</strong><div class="dir ${dirClass(x?.direction)}">${x?directionText(x.direction):"ОЖИДАНИЕ"}</div><div class="price">${x?.price?fmt(x.price):x?.error?"Нет котировки":"Ожидает сканирования"}</div></div>`}).join("");
+ document.querySelectorAll(".pair[data-pair]").forEach(el=>el.addEventListener("click",()=>{$("pair").value=el.dataset.pair;renderPairCards([]);refresh()}));
+}
+async function loadPairs(){
+ allPairs=await get("/api/pairs");$("pair").innerHTML=allPairs.map(p=>`<option value="${p}">${p}</option>`).join("");
+ $("historyPair").innerHTML='<option value="">Все пары</option>'+allPairs.map(p=>`<option value="${p}">${p}</option>`).join("");
+ renderPairCards([]);$("pairsStatus").textContent=allPairs.length+" пар доступно";
+}
+function renderBestScan(data){
+ const best=data.best;
+ if(!best){
+  $("bestPair").textContent="Сильного сигнала пока нет";
+  $("bestDirection").textContent="ЛУЧШЕ ПРОПУСТИТЬ";$("bestDirection").className="bestDirection amber";
+  $("bestQuality").textContent="НЕТ СИГНАЛА";$("bestAgreement").textContent="Согласие: —";$("bestVotes").textContent="Подтверждения: —";$("bestAge").textContent="Свежесть: —";
+  $("bestReason").textContent="Ни одна пара не прошла все условия отбора. Не нужно брать слабый прогноз.";
+ }else{
+  $("bestPair").textContent=best.pair;$("bestDirection").textContent=directionText(best.direction);$("bestDirection").className="bestDirection "+dirClass(best.direction);
+  $("bestQuality").textContent=best.quality_label||"СТРОГИЙ ОТБОР";
+  $("bestAgreement").textContent="Согласие индикаторов: "+best.confidence+"%";
+  $("bestVotes").textContent="Подтверждения: "+best.active_votes+" из 5";
+  $("bestAge").textContent="Свежесть: "+best.data_age_seconds+" сек.";
+  $("bestReason").textContent=(best.reasons||[]).slice(0,3).join(" · ")||"Сигнал прошёл фильтр качества.";
+ }
+ const ranked=(data.results||[]).filter(x=>x.fresh&&x.direction!=="WAIT").sort((a,b)=>(b.quality_score||0)-(a.quality_score||0));
+ $("rankList").innerHTML=ranked.length?ranked.map((x,i)=>`<div class="rankItem"><div><strong>${i+1}. ${x.pair}</strong><small class="${dirClass(x.direction)}">${directionText(x.direction)} · ${x.quality_label||"Кандидат"}</small></div><div class="rankScore">${x.confidence}%</div></div>`).join(""):'<div class="muted">Пока нет пар, прошедших фильтр. Это нормальная ситуация.</div>';
+}
+async function autoScan(){
+ if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары и проверяю качество сигналов…";
+ try{
+  const d=await get("/api/auto_scan");renderPairCards(d.results||[]);renderBestScan(d);
+  if(d.best){$("autoBest").textContent="Выбран лучший кандидат: "+d.best.pair+" · "+directionText(d.best.direction)+" · согласие "+d.best.confidence+"%. Это виртуальный прогноз.";$("pair").value=d.best.pair;await refresh()}
+  else $("autoBest").textContent="Сильного сигнала нет — система пропускает прогноз.";
+  $("autoStatus").textContent="Сканирование завершено · проверено пар: "+d.scanned+" · сильных кандидатов: "+d.candidates+". Следующая проверка примерно через минуту.";
+ }catch(e){$("autoStatus").textContent="Ошибка сканирования: "+e.message;$("bestPair").textContent="Не удалось получить рейтинг";$("bestReason").textContent=e.message}
+ finally{autoBusy=false}
+}
+
+async function loadFullHistory(){
+ const pair=$("historyPair").value;let rows=[];
+ try{
+  const pairs=pair?[pair]:allPairs;
+  for(const p of pairs){const data=await get("/api/history?pair="+encodeURIComponent(p));rows.push(...data.map(x=>({...x,pair:p})))}
+  rows.sort((a,b)=>(b.signal_time||0)-(a.signal_time||0));
+  const target=$("fullHistory");
+  if(!rows.length){target.innerHTML='<tr><td colspan="7" class="muted">Пока нет прогнозов</td></tr>';return}
+  target.innerHTML=rows.slice(0,150).map(x=>`<tr><td>${x.signal_time?new Date(x.signal_time*1000).toLocaleString("ru-RU"):"—"}</td><td>${x.pair}</td><td class="${dirClass(x.direction)}">${directionText(x.direction)}</td><td>${x.outcome==="WIN"?'<span class="green">WIN</span>':x.outcome==="LOSS"?'<span class="red">LOSS</span>':x.outcome==="DRAW"?"НИЧЬЯ":"ОЖИДАЕТ"}</td><td>${fmt(x.entry_price)}</td><td>${fmt(x.exit_price)}</td><td>${x.confidence}%</td></tr>`).join("");
+ }catch(e){$("fullHistory").innerHTML=`<tr><td colspan="7">${e.message}</td></tr>`}
+}
+document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".tabpanel").forEach(x=>x.classList.toggle("active",x.id===b.dataset.tab));if(b.dataset.tab==="historyTab")loadFullHistory()}));
+$("openHistory").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
+$("historyPair").onchange=loadFullHistory;
+$("refresh").onclick=refresh;$("pair").onchange=()=>{renderPairCards([]);refresh()};
+$("autoToggle").onclick=()=>{autoOn=!autoOn;$("autoToggle").textContent=autoOn?"Остановить автопилот":"Запустить автопилот";if(autoOn){autoScan();autoTimer=setInterval(autoScan,60000)}else{clearInterval(autoTimer);$("autoStatus").textContent="Автопилот остановлен."}};
+$("setBalance").onclick=()=>{const v=Number($("balanceInput").value);if(!Number.isFinite(v)||v<0){alert("Введи корректный баланс.");return}$("balanceValue").textContent="$"+money(v);$("balanceValue").dataset.value=String(v)};
+loadPairs().then(async()=>{await refresh();autoOn=true;$("autoToggle").textContent="Остановить автопилот";autoScan();autoTimer=setInterval(autoScan,60000)}).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
+setInterval(()=>{if($("analysis").classList.contains("active"))refresh()},30000);
+
+// Cinematic startup screen: reveal the existing dashboard after 3 seconds
+window.addEventListener("load",()=>{const intro=document.getElementById("sxIntro");setTimeout(()=>{intro?.classList.add("sx-leave");document.body.classList.remove("sx-intro-active");setTimeout(()=>intro?.remove(),900)},3000)});
+</script>
+</body></html>
