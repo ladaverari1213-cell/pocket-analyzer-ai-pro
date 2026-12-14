@@ -80,6 +80,22 @@ body.sx-intro-active{overflow:hidden}
 @keyframes sxLoad{from{transform:translateX(-110%)}to{transform:translateX(250%)}}
 @media(prefers-reduced-motion:reduce){#sxIntro .sx-tunnel,#sxIntro .sx-tunnel:after,#sxIntro .sx-rays,#sxIntro .sx-core,#sxIntro .sx-line i{animation:none}}
 
+
+/* Best forecast and ranked market scanner */
+.bestForecast{background:radial-gradient(ellipse at 92% 0%,#28558a55,transparent 55%),linear-gradient(145deg,#142d4b,#09182b);border:1px solid #4779b2;border-radius:17px;padding:20px;margin-bottom:16px;box-shadow:0 12px 30px #0003}
+.bestTop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bestTitle{font-size:11px;letter-spacing:1.5px;color:#a8c9ef;font-weight:800}
+.bestPair{font-size:28px;font-weight:900;margin-top:8px}
+.bestDirection{font-size:22px;font-weight:900;margin-top:4px}
+.bestMeta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bestMeta span{background:#071729aa;border:1px solid #36577d;border-radius:9px;padding:7px 10px;font-size:11px;color:#c5d8f0}
+.rankList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.rankItem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 12px;border:1px solid #29415f;background:#0b1a2c;border-radius:11px;min-width:0}
+.rankItem strong{font-size:12px}.rankItem small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.rankScore{font-weight:900;color:#9fc8ff;white-space:nowrap}
+.qualityTag{font-size:10px;font-weight:800;letter-spacing:.7px;border-radius:20px;padding:6px 10px;background:#102d4c;border:1px solid #4779b2;color:#b9d8ff}
+@media(max-width:600px){.rankList{grid-template-columns:1fr}.bestPair{font-size:24px}}
+
 </style>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
@@ -118,6 +134,19 @@ body.sx-intro-active{overflow:hidden}
   <article class="card wide">
    <div class="cardhead"><h2>Валютные пары</h2><span class="muted" id="pairsStatus">Данные загружаются по запросу</span></div>
    <div class="pairs" id="pairCards"><div class="muted">Загрузка списка пар…</div></div>
+  </article>
+
+  <article class="card wide">
+   <div class="bestForecast">
+    <div class="bestTop"><div class="bestTitle">ЛУЧШИЙ ПРОГНОЗ СЕЙЧАС</div><span id="bestQuality" class="qualityTag">ОЖИДАНИЕ СКАНИРОВАНИЯ</span></div>
+    <div id="bestPair" class="bestPair">Проверяем валютные пары…</div>
+    <div id="bestDirection" class="bestDirection amber">НЕТ ПОДТВЕРЖДЁННОГО СИГНАЛА</div>
+    <div id="bestReason" class="status">Система сравнит доступные пары и покажет только кандидатов, прошедших строгий фильтр.</div>
+    <div class="bestMeta"><span id="bestAgreement">Согласие: —</span><span id="bestVotes">Подтверждения: —</span><span id="bestAge">Свежесть: —</span></div>
+   </div>
+   <div class="cardhead"><h2>Рейтинг валютных пар</h2><span class="eyebrow">Сильные выше</span></div>
+   <div id="rankList" class="rankList"><div class="muted">Ожидание первого сканирования…</div></div>
+   <p class="notice">Рейтинг отражает согласие индикаторов и качество фильтра, а не вероятность выигрыша. Если сильного сигнала нет, система рекомендует пропустить прогноз.</p>
   </article>
 
   <article class="card third">
@@ -223,16 +252,35 @@ async function loadPairs(){
  $("historyPair").innerHTML='<option value="">Все пары</option>'+allPairs.map(p=>`<option value="${p}">${p}</option>`).join("");
  renderPairCards([]);$("pairsStatus").textContent=allPairs.length+" пар доступно";
 }
+function renderBestScan(data){
+ const best=data.best;
+ if(!best){
+  $("bestPair").textContent="Сильного сигнала пока нет";
+  $("bestDirection").textContent="ЛУЧШЕ ПРОПУСТИТЬ";$("bestDirection").className="bestDirection amber";
+  $("bestQuality").textContent="НЕТ СИГНАЛА";$("bestAgreement").textContent="Согласие: —";$("bestVotes").textContent="Подтверждения: —";$("bestAge").textContent="Свежесть: —";
+  $("bestReason").textContent="Ни одна пара не прошла все условия отбора. Не нужно брать слабый прогноз.";
+ }else{
+  $("bestPair").textContent=best.pair;$("bestDirection").textContent=directionText(best.direction);$("bestDirection").className="bestDirection "+dirClass(best.direction);
+  $("bestQuality").textContent=best.quality_label||"СТРОГИЙ ОТБОР";
+  $("bestAgreement").textContent="Согласие индикаторов: "+best.confidence+"%";
+  $("bestVotes").textContent="Подтверждения: "+best.active_votes+" из 5";
+  $("bestAge").textContent="Свежесть: "+best.data_age_seconds+" сек.";
+  $("bestReason").textContent=(best.reasons||[]).slice(0,3).join(" · ")||"Сигнал прошёл фильтр качества.";
+ }
+ const ranked=(data.results||[]).filter(x=>x.fresh&&x.direction!=="WAIT").sort((a,b)=>(b.quality_score||0)-(a.quality_score||0));
+ $("rankList").innerHTML=ranked.length?ranked.map((x,i)=>`<div class="rankItem"><div><strong>${i+1}. ${x.pair}</strong><small class="${dirClass(x.direction)}">${directionText(x.direction)} · ${x.quality_label||"Кандидат"}</small></div><div class="rankScore">${x.confidence}%</div></div>`).join(""):'<div class="muted">Пока нет пар, прошедших фильтр. Это нормальная ситуация.</div>';
+}
 async function autoScan(){
- if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую валютные пары…";
+ if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары и проверяю качество сигналов…";
  try{
-  const d=await get("/api/auto_scan");renderPairCards(d.results||[]);
-  if(d.best){$("autoBest").textContent="Лучший сигнал: "+d.best.pair+" · "+directionText(d.best.direction)+" · согласие "+d.best.confidence+"%. Виртуальный прогноз."; $("pair").value=d.best.pair;await refresh()}
-  else $("autoBest").textContent="Подходящего сигнала нет. Программа пропускает вход.";
-  $("autoStatus").textContent="Автопилот включён · проверено пар: "+d.scanned+" · сигналов: "+d.candidates+". Следующий цикл примерно через минуту.";
- }catch(e){$("autoStatus").textContent="Ошибка сканирования: "+e.message}
+  const d=await get("/api/auto_scan");renderPairCards(d.results||[]);renderBestScan(d);
+  if(d.best){$("autoBest").textContent="Выбран лучший кандидат: "+d.best.pair+" · "+directionText(d.best.direction)+" · согласие "+d.best.confidence+"%. Это виртуальный прогноз.";$("pair").value=d.best.pair;await refresh()}
+  else $("autoBest").textContent="Сильного сигнала нет — система пропускает прогноз.";
+  $("autoStatus").textContent="Сканирование завершено · проверено пар: "+d.scanned+" · сильных кандидатов: "+d.candidates+". Следующая проверка примерно через минуту.";
+ }catch(e){$("autoStatus").textContent="Ошибка сканирования: "+e.message;$("bestPair").textContent="Не удалось получить рейтинг";$("bestReason").textContent=e.message}
  finally{autoBusy=false}
 }
+
 async function loadFullHistory(){
  const pair=$("historyPair").value;let rows=[];
  try{
@@ -250,7 +298,7 @@ $("historyPair").onchange=loadFullHistory;
 $("refresh").onclick=refresh;$("pair").onchange=()=>{renderPairCards([]);refresh()};
 $("autoToggle").onclick=()=>{autoOn=!autoOn;$("autoToggle").textContent=autoOn?"Остановить автопилот":"Запустить автопилот";if(autoOn){autoScan();autoTimer=setInterval(autoScan,60000)}else{clearInterval(autoTimer);$("autoStatus").textContent="Автопилот остановлен."}};
 $("setBalance").onclick=()=>{const v=Number($("balanceInput").value);if(!Number.isFinite(v)||v<0){alert("Введи корректный баланс.");return}$("balanceValue").textContent="$"+money(v);$("balanceValue").dataset.value=String(v)};
-loadPairs().then(refresh).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
+loadPairs().then(async()=>{await refresh();autoOn=true;$("autoToggle").textContent="Остановить автопилот";autoScan();autoTimer=setInterval(autoScan,60000)}).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
 setInterval(()=>{if($("analysis").classList.contains("active"))refresh()},30000);
 
 // Cinematic startup screen: reveal the existing dashboard after 3 seconds
