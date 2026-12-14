@@ -138,7 +138,8 @@ body.sx-intro-active{overflow:hidden}
 
   <article class="card wide">
    <div class="bestForecast">
-    <div class="bestTop"><div class="bestTitle">ЛУЧШИЙ ПРОГНОЗ СЕЙЧАС</div><span id="bestQuality" class="qualityTag">ОЖИДАНИЕ СКАНИРОВАНИЯ</span></div>
+    <div class="bestTop"><div class="bestTitle">ПРОГНОЗ НА СЛЕДУЮЩУЮ СВЕЧУ</div><span id="bestQuality" class="qualityTag">ОЖИДАНИЕ СКАНИРОВАНИЯ</span></div>
+    <div id="precloseStatus" class="status">Проверка запускается за 20 секунд до закрытия минутной свечи.</div>
     <div id="bestPair" class="bestPair">Проверяем валютные пары…</div>
     <div id="bestDirection" class="bestDirection amber">НЕТ ПОДТВЕРЖДЁННОГО СИГНАЛА</div>
     <div id="bestReason" class="status">Система сравнит доступные пары и покажет только кандидатов, прошедших строгий фильтр.</div>
@@ -205,7 +206,7 @@ body.sx-intro-active{overflow:hidden}
 
 <script>
 const $=id=>document.getElementById(id);
-let busy=false,autoOn=false,autoBusy=false,autoTimer=null,currentData=null,allPairs=[];
+let busy=false,autoOn=false,autoBusy=false,autoTimer=null,clockTimer=null,lastScanMinute=null,currentData=null,allPairs=[];
 const names={trend:"Тренд EMA",macd:"MACD",momentum:"Импульс",rsi:"RSI",candle:"Свеча"};
 function fmt(v){return v==null?"—":Number(v).toFixed(5)}
 function money(v){return Number(v).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -271,12 +272,12 @@ function renderBestScan(data){
  $("rankList").innerHTML=ranked.length?ranked.map((x,i)=>`<div class="rankItem"><div><strong>${i+1}. ${x.pair}</strong><small class="${dirClass(x.direction)}">${directionText(x.direction)} · ${x.quality_label||"Кандидат"}</small></div><div class="rankScore">${x.confidence}%</div></div>`).join(""):'<div class="muted">Пока нет пар, прошедших фильтр. Это нормальная ситуация.</div>';
 }
 async function autoScan(){
- if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары и проверяю качество сигналов…";
+ if(!autoOn||autoBusy)return;autoBusy=true;$("autoStatus").textContent="Сканирую все валютные пары перед открытием следующей свечи…";$("precloseStatus").textContent="Идёт предварительная проверка. Сигнал появится только если сканирование успеет завершиться до новой свечи.";
  try{
   const d=await get("/api/auto_scan");renderPairCards(d.results||[]);renderBestScan(d);
-  if(d.best){$("autoBest").textContent="Выбран лучший кандидат: "+d.best.pair+" · "+directionText(d.best.direction)+" · согласие "+d.best.confidence+"%. Это виртуальный прогноз.";$("pair").value=d.best.pair;await refresh()}
-  else $("autoBest").textContent="Сильного сигнала нет — система пропускает прогноз.";
-  $("autoStatus").textContent="Сканирование завершено · проверено пар: "+d.scanned+" · сильных кандидатов: "+d.candidates+". Следующая проверка примерно через минуту.";
+  if(d.best){$("autoBest").textContent="На следующую свечу: "+d.best.pair+" · "+directionText(d.best.direction)+" · согласие "+d.best.confidence+"%. Вход — только после открытия новой свечи.";$("precloseStatus").textContent="Прогноз подготовлен заранее. До открытия целевой свечи: "+Math.max(0,d.seconds_to_target??0)+" сек.";renderPairCards(d.results||[])}
+  else {$("autoBest").textContent="Сильного сигнала нет — эту свечу пропускаем.";$("precloseStatus").textContent=d.reason||"Нет подтверждённого прогноза на следующую свечу.";}
+  $("autoStatus").textContent="Проверено пар: "+d.scanned+" · сильных кандидатов: "+d.candidates+". Следующая проверка — за 20 секунд до закрытия следующей минутной свечи.";
  }catch(e){$("autoStatus").textContent="Ошибка сканирования: "+e.message;$("bestPair").textContent="Не удалось получить рейтинг";$("bestReason").textContent=e.message}
  finally{autoBusy=false}
 }
@@ -296,9 +297,11 @@ document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",(
 $("openHistory").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
 $("historyPair").onchange=loadFullHistory;
 $("refresh").onclick=refresh;$("pair").onchange=()=>{renderPairCards([]);refresh()};
-$("autoToggle").onclick=()=>{autoOn=!autoOn;$("autoToggle").textContent=autoOn?"Остановить автопилот":"Запустить автопилот";if(autoOn){autoScan();autoTimer=setInterval(autoScan,60000)}else{clearInterval(autoTimer);$("autoStatus").textContent="Автопилот остановлен."}};
+function schedulerTick(){if(!autoOn)return;const now=Date.now();const minute=Math.floor(now/60000);const second=Math.floor((now%60000)/1000);const untilScan=second<40?40-second:60-second+40;$("precloseStatus").textContent=autoBusy?"Идёт предварительная проверка перед новой свечой…":"Следующая проверка через "+untilScan+" сек. Прогноз готовится за 20 секунд до закрытия.";if(second>=40&&lastScanMinute!==minute){lastScanMinute=minute;autoScan()}}
+function startScheduler(){autoOn=true;lastScanMinute=null;$("autoToggle").textContent="Остановить автопилот";schedulerTick();if(clockTimer)clearInterval(clockTimer);clockTimer=setInterval(schedulerTick,500)}
+$("autoToggle").onclick=()=>{if(autoOn){autoOn=false;if(clockTimer)clearInterval(clockTimer);$("autoToggle").textContent="Запустить автопилот";$("autoStatus").textContent="Автопилот остановлен.";$("precloseStatus").textContent="Предварительная проверка остановлена."}else startScheduler()};
 $("setBalance").onclick=()=>{const v=Number($("balanceInput").value);if(!Number.isFinite(v)||v<0){alert("Введи корректный баланс.");return}$("balanceValue").textContent="$"+money(v);$("balanceValue").dataset.value=String(v)};
-loadPairs().then(async()=>{await refresh();autoOn=true;$("autoToggle").textContent="Остановить автопилот";autoScan();autoTimer=setInterval(autoScan,60000)}).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
+loadPairs().then(async()=>{await refresh();startScheduler()}).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
 setInterval(()=>{if($("analysis").classList.contains("active"))refresh()},30000);
 
 // Cinematic startup screen: reveal the existing dashboard after 3 seconds
