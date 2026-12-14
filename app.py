@@ -508,9 +508,10 @@ def api_auto_scan():
     order = {pair: index for index, pair in enumerate(PAIRS)}
     results.sort(key=lambda x: order.get(x["pair"], 999))
     finished_at = int(time.time())
-    # Require at least 15 seconds to spare so the user can see the forecast
-    # before the target candle opens. Late scans are explicitly discarded.
-    enough_lead_time = finished_at <= target_candle_time - 15
+    # The scan starts 20 seconds before the current candle closes.
+    # Allow it to finish until 2 seconds before the next candle opens;
+    # the previous 15-second cutoff left only 5 seconds for scanning all pairs.
+    enough_lead_time = finished_at <= target_candle_time - 2
     candidates = [x for x in results if x.get("eligible")]
     if enough_lead_time:
         for item in candidates:
