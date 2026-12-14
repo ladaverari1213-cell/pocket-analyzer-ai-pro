@@ -304,8 +304,10 @@ def analyze(rows, weights=None):
     reasons = []
     if not range_ok:
         reasons.append("Волатильность неподходящая: тихий рынок или резкий всплеск")
+    labels = {"trend":"Тренд EMA", "macd":"MACD", "momentum":"Импульс", "rsi":"RSI", "candle":"Свечная модель"}
     for key, value in components.items():
-        reasons.append(f"{key}: {value} (вес {float(weights.get(key,1.0)):.2f})")
+        readable = "ВВЕРХ" if value == "UP" else "ВНИЗ" if value == "DOWN" else "НЕЙТРАЛЬНО"
+        reasons.append(f"{labels.get(key,key)}: {readable} · вес {float(weights.get(key,1.0)):.2f}")
     if direction == "WAIT":
         reasons.append("Недостаточно согласованных подтверждений: пропуск сделки")
     else:
@@ -321,6 +323,9 @@ def analyze(rows, weights=None):
         "timestamp": int(rows[-1]["time"]),
         "up_checks": sum(v == "UP" for v in components.values()),
         "down_checks": sum(v == "DOWN" for v in components.values()),
+        "active_votes": active,
+        "up_votes": round(up_vote, 3), "down_votes": round(down_vote, 3),
+        "quality_score": round((agreement * 65) + (active / len(STRATEGIES) * 35), 1),
         "components": components, "weights": weights,
         "score_label": "Согласие индикаторов, не вероятность выигрыша"
     }
@@ -451,13 +456,12 @@ def api_history():
     con.close()
     return jsonify([dict(r) for r in rows])
 
-
 @app.get("/api/auto_scan")
 def api_auto_scan():
-    """Scan all supported pairs and record paper signals only; never places broker orders."""
-    results = []
-    candidates = []
-    for pair in PAIRS:
+    """Сканирует пары и возвращает только сильный лучший кандидат; сделок у брокера не открывает."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def scan_one(pair):
         try:
             rows, source, fallback_used, comparison, source_errors = fetch_candles(pair)
             settled_now = settle_pending(pair, rows)
@@ -465,29 +469,50 @@ def api_auto_scan():
             age = max(0, int(time.time()) - int(rows[-1]["time"]))
             fresh = age <= 180
             direction = result["direction"] if fresh else "WAIT"
-            saved = None
-            if fresh and direction != "WAIT":
-                saved = record_signal(pair, result)
+            # Strong candidate gate: enough independent rule families must agree.
+            eligible = (fresh and direction in ("UP", "DOWN")
+                        and result["active_votes"] >= 4
+                        and result["confidence"] >= 75
+                        and abs(result["up_votes"] - result["down_votes"]) >= 1.5)
+            saved = record_signal(pair, result) if eligible else None
+            quality_label = ("СИЛЬНЫЙ КАНДИДАТ" if eligible else
+                             "СРЕДНИЙ · НЕ ВЫБРАН" if fresh and direction != "WAIT" else
+                             "ОЖИДАНИЕ")
             item = {
-                "pair": pair, "direction": direction, "confidence": result["confidence"],
-                "price": result["price"], "data_age_seconds": age, "fresh": fresh,
-                "source": source, "signal_id": saved["id"] if saved else None,
-                "settled_now": settled_now, "learning": stats_for(pair)
+                "pair": pair, "direction": direction,
+                "confidence": result["confidence"],
+                "active_votes": result["active_votes"],
+                "up_votes": result["up_votes"], "down_votes": result["down_votes"],
+                "quality_score": result["quality_score"],
+                "quality_label": quality_label, "eligible": eligible,
+                "price": result["price"], "data_age_seconds": age,
+                "fresh": fresh, "source": source, "reasons": result["reasons"],
+                "signal_id": saved["id"] if saved else None,
+                "settled_now": settled_now
             }
-            results.append(item)
-            if fresh and direction in ("UP", "DOWN"):
-                candidates.append(item)
+            return item
         except Exception as exc:
-            results.append({"pair": pair, "direction": "WAIT", "confidence": 0,
-                            "fresh": False, "error": str(exc)})
-    candidates.sort(key=lambda x: (x["confidence"], x["learning"].get("settled", 0)), reverse=True)
+            return {"pair": pair, "direction": "WAIT", "confidence": 0,
+                    "active_votes": 0, "quality_score": 0, "quality_label": "НЕТ ДАННЫХ",
+                    "fresh": False, "eligible": False, "error": str(exc)}
+
+    results = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futures = [pool.submit(scan_one, pair) for pair in PAIRS]
+        for future in as_completed(futures):
+            results.append(future.result())
+    order = {pair: index for index, pair in enumerate(PAIRS)}
+    results.sort(key=lambda x: order.get(x["pair"], 999))
+    candidates = [x for x in results if x.get("eligible")]
+    candidates.sort(key=lambda x: (x["quality_score"], x["confidence"], x["active_votes"]), reverse=True)
     return jsonify({
         "mode": "PAPER_ONLY",
-        "notice": "Создаются только виртуальные прогнозы в локальной базе. Сделки в Pocket Option не открываются.",
+        "notice": "Только виртуальные прогнозы. Подключения к Pocket Option и реальных сделок нет.",
         "scanned": len(results), "candidates": len(candidates),
         "best": candidates[0] if candidates else None,
         "results": results, "server_time": int(time.time())
     })
+
 
 @app.get("/api/backtest")
 def api_backtest():
@@ -502,7 +527,7 @@ def api_backtest():
         return jsonify({"error":str(e), "pair":pair}), 503
 
 if __name__ == "__main__":
-    print("\\nPocket Analyzer AI PRO V7 — AUTO PILOT DEMO")
+    print("\\nSIGNAL X — STRICT FOREX SCANNER")
     print("Откройте на этом компьютере: http://127.0.0.1:5000")
     print("Телефон в той же Wi-Fi сети: http://IP-КОМПЬЮТЕРА:5000")
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
