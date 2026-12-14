@@ -330,20 +330,21 @@ def analyze(rows, weights=None):
         "score_label": "Согласие индикаторов, не вероятность выигрыша"
     }
 
-def record_signal(pair, result):
+def record_signal(pair, result, signal_candle_time=None):
     if result["direction"] == "WAIT":
         return None
+    candle_time = int(result["timestamp"] if signal_candle_time is None else signal_candle_time)
     con = db()
     con.execute("""
         INSERT OR IGNORE INTO signals
         (pair,signal_candle_time,signal_time,direction,components,confidence)
         VALUES(?,?,?,?,?,?)
-    """, (pair, int(result["timestamp"]), int(result["timestamp"])+60,
+    """, (pair, candle_time, candle_time+60,
           result["direction"], json.dumps(result["components"]), int(result["confidence"])))
     con.commit()
     row = con.execute(
         "SELECT * FROM signals WHERE pair=? AND signal_candle_time=?",
-        (pair, int(result["timestamp"]))
+        (pair, candle_time)
     ).fetchone()
     con.close()
     return dict(row) if row else None
@@ -428,9 +429,8 @@ def api_analyze():
         if not result["fresh"]:
             result["direction"] = "WAIT"
             result["reasons"].insert(0, "Данные устарели: новый сигнал заблокирован")
-        saved = record_signal(pair, result) if result["fresh"] else None
-        result["signal_id"] = saved["id"] if saved else None
-        result["signal_time"] = saved["signal_time"] if saved else None
+        result["signal_id"] = None
+        result["signal_time"] = None
         result["learning"] = stats_for(pair)
         return jsonify(result)
     except Exception as e:
@@ -461,6 +461,9 @@ def api_auto_scan():
     """Сканирует пары и возвращает только сильный лучший кандидат; сделок у брокера не открывает."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
+    scan_started = int(time.time())
+    target_candle_time = (scan_started // 60) * 60 + 60
+
     def scan_one(pair):
         try:
             rows, source, fallback_used, comparison, source_errors = fetch_candles(pair)
@@ -474,7 +477,7 @@ def api_auto_scan():
                         and result["active_votes"] >= 4
                         and result["confidence"] >= 75
                         and abs(result["up_votes"] - result["down_votes"]) >= 1.5)
-            saved = record_signal(pair, result) if eligible else None
+            saved = None
             quality_label = ("СИЛЬНЫЙ КАНДИДАТ" if eligible else
                              "СРЕДНИЙ · НЕ ВЫБРАН" if fresh and direction != "WAIT" else
                              "ОЖИДАНИЕ")
@@ -487,7 +490,8 @@ def api_auto_scan():
                 "quality_label": quality_label, "eligible": eligible,
                 "price": result["price"], "data_age_seconds": age,
                 "fresh": fresh, "source": source, "reasons": result["reasons"],
-                "signal_id": saved["id"] if saved else None,
+                "components": result["components"],
+                "signal_id": None,
                 "settled_now": settled_now
             }
             return item
@@ -503,14 +507,37 @@ def api_auto_scan():
             results.append(future.result())
     order = {pair: index for index, pair in enumerate(PAIRS)}
     results.sort(key=lambda x: order.get(x["pair"], 999))
+    finished_at = int(time.time())
+    # Require at least 15 seconds to spare so the user can see the forecast
+    # before the target candle opens. Late scans are explicitly discarded.
+    enough_lead_time = finished_at <= target_candle_time - 15
     candidates = [x for x in results if x.get("eligible")]
+    if enough_lead_time:
+        for item in candidates:
+            row = {"direction": item["direction"], "timestamp": target_candle_time - 60,
+                   "components": {}, "confidence": item["confidence"]}
+            # Keep a lightweight, honest record for the next candle; component
+            # details are attached below by the scan result when available.
+            row["components"] = item.get("components") or {}
+            saved = record_signal(item["pair"], row, signal_candle_time=target_candle_time - 60)
+            item["signal_id"] = saved["id"] if saved else None
+    else:
+        for item in candidates:
+            item["eligible"] = False
+            item["direction"] = "WAIT"
+            item["quality_label"] = "ПОЗДНО · ПРОПУСК"
+            item["reasons"] = (item.get("reasons") or []) + ["Сканирование завершилось слишком близко к открытию новой свечи"]
+        candidates = []
     candidates.sort(key=lambda x: (x["quality_score"], x["confidence"], x["active_votes"]), reverse=True)
     return jsonify({
         "mode": "PAPER_ONLY",
         "notice": "Только виртуальные прогнозы. Подключения к Pocket Option и реальных сделок нет.",
         "scanned": len(results), "candidates": len(candidates),
         "best": candidates[0] if candidates else None,
-        "results": results, "server_time": int(time.time())
+        "results": results, "server_time": finished_at,
+        "target_candle_time": target_candle_time,
+        "seconds_to_target": max(0, target_candle_time-finished_at),
+        "reason": "Сканирование завершилось слишком поздно. Вход на эту свечу пропущен." if not enough_lead_time else "Нет сильного сигнала — лучше пропустить."
     })
 
 
