@@ -96,10 +96,15 @@ body.sx-intro-active{overflow:hidden}
 .qualityTag{font-size:10px;font-weight:800;letter-spacing:.7px;border-radius:20px;padding:6px 10px;background:#102d4c;border:1px solid #4779b2;color:#b9d8ff}
 @media(max-width:600px){.rankList{grid-template-columns:1fr}.bestPair{font-size:24px}}
 
+
+#authGate{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 20%,#19365a,#080e1b 65%);display:flex;align-items:center;justify-content:center;padding:18px}
+.authCard{width:min(440px,100%);background:#111d31;border:1px solid #31547d;border-radius:22px;padding:26px;box-shadow:0 25px 80px #0009}.authCard h1{margin:0 0 8px;font-size:30px}.authCard p{color:#aabbd0;line-height:1.5}.authCard input{width:100%;box-sizing:border-box;margin:7px 0;padding:14px;border-radius:10px;border:1px solid #365273;background:#091425;color:#fff;font-size:16px}.authCard button{padding:13px 16px;border:0;border-radius:10px;background:#367fd0;color:white;font-weight:800;cursor:pointer;margin:8px 6px 0 0}.authCard .secondary{background:#263b56}.authMsg{min-height:22px;color:#ffb5a8;font-size:13px;margin-top:12px}.accountBar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:10px 0;background:#101d30;border:1px solid #263f60;border-radius:12px;color:#c5d8ef}.accountBar button{background:#263b56;color:#fff;border:0;border-radius:8px;padding:7px 11px;cursor:pointer}
+
 </style>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="sx-intro-active">
+<div id="authGate"><div class="authCard"><div class="brand">SIGNAL <span>X</span></div><h1 id="authTitle">Вход в SIGNAL X</h1><p>Создай аккаунт и получи 5 бесплатных прогнозов. После этого полный доступ открывается владельцем вручную после проверки пополнения по реферальной ссылке.</p><input id="authUsername" autocomplete="username" placeholder="Логин"><input id="authPassword" type="password" autocomplete="current-password" placeholder="Пароль (от 8 символов)"><button id="authSubmit">Войти</button><button id="authSwitch" class="secondary">Регистрация</button><div class="authMsg" id="authMsg"></div></div></div>
 <div id="sxIntro" aria-label="Загрузка SIGNAL X">
  <div class="sx-rays"></div><div class="sx-tunnel"></div>
  <div class="sx-core"><div class="sx-logo">SIGNAL <span>X</span></div>
@@ -112,6 +117,7 @@ body.sx-intro-active{overflow:hidden}
  <div><div class="brand">SIGNAL <span>X</span></div><div class="sub">SMART MARKET ANALYSIS · FOREX · 1 MIN · NO OTC</div></div>
  <div class="right"><span class="pill">● PAPER MODE</span></div>
 </header>
+<div class="accountBar" id="accountBar" style="display:none"><span id="accountText">Аккаунт</span><button id="logoutBtn">Выйти</button></div>
 <nav class="nav">
  <button class="active" data-tab="analysis">Главная</button>
  <button data-tab="historyTab">История прогнозов</button>
@@ -210,7 +216,9 @@ let busy=false,autoOn=false,autoBusy=false,autoTimer=null,clockTimer=null,lastSc
 const names={trend:"Тренд EMA",macd:"MACD",momentum:"Импульс",rsi:"RSI",candle:"Свеча"};
 function fmt(v){return v==null?"—":Number(v).toFixed(5)}
 function money(v){return Number(v).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})}
-async function get(url){const r=await fetch(url);let j;try{j=await r.json()}catch{throw Error("Сервер вернул некорректный ответ")}if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
+let authMode="login", accountInfo=null;
+function showAccount(a){accountInfo=a;$ ("accountBar").style.display="flex";$ ("accountText").textContent=a.full_access?`Пользователь: ${a.username} · Полный доступ`:`Пользователь: ${a.username} · Бесплатно осталось: ${a.free_left} из 5`;}
+async function get(url){const r=await fetch(url);let j;try{j=await r.json()}catch{throw Error("Сервер вернул некорректный ответ")}if(!r.ok){if(r.status===403&&j.limit_reached){throw Error("Бесплатные 5 прогнозов закончились. Напиши владельцу SIGNAL X и сообщи свой логин для проверки пополнения и открытия полного доступа.")}throw Error(j.error||"Ошибка сервера")}if(j.account)showAccount({...j.account,username:accountInfo?.username||"Аккаунт"});return j}
 function directionText(d){return d==="UP"?"ВВЕРХ":d==="DOWN"?"ВНИЗ":"ОЖИДАНИЕ"}
 function dirClass(d){return d==="UP"?"green":d==="DOWN"?"red":"amber"}
 function renderChart(candles){
@@ -301,7 +309,12 @@ function schedulerTick(){if(!autoOn)return;const now=Date.now();const minute=Mat
 function startScheduler(){autoOn=true;lastScanMinute=null;$("autoToggle").textContent="Остановить автопилот";schedulerTick();if(clockTimer)clearInterval(clockTimer);clockTimer=setInterval(schedulerTick,500)}
 $("autoToggle").onclick=()=>{if(autoOn){autoOn=false;if(clockTimer)clearInterval(clockTimer);$("autoToggle").textContent="Запустить автопилот";$("autoStatus").textContent="Автопилот остановлен.";$("precloseStatus").textContent="Предварительная проверка остановлена."}else startScheduler()};
 $("setBalance").onclick=()=>{const v=Number($("balanceInput").value);if(!Number.isFinite(v)||v<0){alert("Введи корректный баланс.");return}$("balanceValue").textContent="$"+money(v);$("balanceValue").dataset.value=String(v)};
-loadPairs().then(async()=>{await refresh();startScheduler()}).catch(e=>{$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"});
+async function enterApp(a){showAccount(a);$("authGate").style.display="none";try{await loadPairs();await refresh();startScheduler()}catch(e){$("details").textContent=e.message;$("pairCards").textContent="Не удалось загрузить список пар"}}
+async function checkSession(){try{const a=await (await fetch("/api/me")).json();if(a.logged_in){await enterApp(a)}else{$("authGate").style.display="flex"}}catch{$("authMsg").textContent="Не удалось связаться с сервером."}}
+$("authSubmit").onclick=async()=>{const username=$("authUsername").value.trim(),password=$("authPassword").value;$("authMsg").textContent="Проверка…";try{const r=await fetch(authMode==="login"?"/api/login":"/api/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});const j=await r.json();if(!r.ok)throw Error(j.error||"Ошибка");await enterApp(j)}catch(e){$("authMsg").textContent=e.message}};
+$("authSwitch").onclick=()=>{authMode=authMode==="login"?"register":"login";$("authTitle").textContent=authMode==="login"?"Вход в SIGNAL X":"Регистрация SIGNAL X";$("authSubmit").textContent=authMode==="login"?"Войти":"Создать аккаунт";$("authSwitch").textContent=authMode==="login"?"Регистрация":"У меня уже есть аккаунт";$("authMsg").textContent="";$("authPassword").autocomplete=authMode==="login"?"current-password":"new-password"};
+$("logoutBtn").onclick=async()=>{await fetch("/api/logout",{method:"POST"});location.reload()};
+checkSession();
 setInterval(()=>{if($("analysis").classList.contains("active"))refresh()},30000);
 
 // Cinematic startup screen: reveal the existing dashboard after 3 seconds
