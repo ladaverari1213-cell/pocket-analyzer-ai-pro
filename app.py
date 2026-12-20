@@ -1,10 +1,123 @@
 from flask import Flask, jsonify, request, send_from_directory, session, redirect, url_for
-import requests, time, math, statistics, os, secrets, functools
+import requests, time, math, statistics, os, functools
 from datetime import datetime, timezone
 
 app = Flask(__name__, static_folder="static")
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1", PERMANENT_SESSION_LIFETIME=60*60*24*30)
+app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-before-deploy")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=True, PERMANENT_SESSION_LIFETIME=60*60*24*30)
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+FREE_LIMIT = 5
+
+def sb_headers(service=False, token=None):
+    key = SUPABASE_SERVICE_ROLE_KEY if service else SUPABASE_ANON_KEY
+    h = {"apikey": key, "Content-Type": "application/json"}
+    h["Authorization"] = "Bearer " + (SUPABASE_SERVICE_ROLE_KEY if service else (token or key))
+    return h
+
+def sb_ready():
+    return bool(SUPABASE_URL and SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY)
+
+def sb_profile(user_id):
+    r = requests.get(SUPABASE_URL + "/rest/v1/profiles", params={"id":"eq."+user_id,"select":"id,email,free_predictions_used,full_access,created_at"}, headers=sb_headers(True), timeout=12)
+    r.raise_for_status()
+    rows = r.json()
+    return rows[0] if rows else None
+
+def consume_prediction(user_id):
+    r = requests.post(SUPABASE_URL + "/rest/v1/rpc/consume_free_prediction", json={"p_user_id":user_id}, headers=sb_headers(True), timeout=12)
+    r.raise_for_status()
+    return bool(r.json())
+
+def login_required(fn):
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            return jsonify({"error":"Сначала войдите в аккаунт SIGNAL X.","auth_required":True}), 401
+        try:
+            profile = sb_profile(session["user_id"])
+            if not profile:
+                session.clear()
+                return jsonify({"error":"Профиль не найден. Войдите снова.","auth_required":True}), 401
+            session["profile"] = profile
+        except Exception:
+            return jsonify({"error":"Не удалось проверить доступ. Попробуйте позже."}), 503
+        return fn(*args, **kwargs)
+    return wrapped
+
+def admin_required(fn):
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("is_admin"):
+            return jsonify({"error":"Требуется вход администратора."}), 401
+        return fn(*args, **kwargs)
+    return wrapped
+
+@app.post("/api/register")
+def api_register():
+    if not sb_ready(): return jsonify({"error":"Supabase не настроен на сервере."}), 503
+    data=request.get_json(silent=True) or {}; email=str(data.get("email"," ")).strip().lower(); password=str(data.get("password",""))
+    if not email or len(password)<8: return jsonify({"error":"Укажи email и пароль минимум из 8 символов."}), 400
+    try:
+        r=requests.post(SUPABASE_URL+"/auth/v1/signup",json={"email":email,"password":password},headers=sb_headers(),timeout=15)
+        body=r.json()
+        if not r.ok: return jsonify({"error":body.get("msg") or body.get("message") or body.get("error_description") or "Не удалось зарегистрироваться."}),400
+        token=body.get("access_token"); user=body.get("user") or {}
+        if not token or not user.get("id"):
+            return jsonify({"error":"Регистрация создана. Подтверди email, затем войди."}),200
+        session.permanent=True;session["user_id"]=user["id"];session["access_token"]=token
+        return jsonify({"ok":True,"profile":sb_profile(user["id"])})
+    except Exception: return jsonify({"error":"Ошибка соединения с Supabase."}),503
+
+@app.post("/api/login")
+def api_login():
+    if not sb_ready(): return jsonify({"error":"Supabase не настроен на сервере."}),503
+    data=request.get_json(silent=True) or {};email=str(data.get("email"," ")).strip().lower();password=str(data.get("password",""))
+    try:
+        r=requests.post(SUPABASE_URL+"/auth/v1/token?grant_type=password",json={"email":email,"password":password},headers=sb_headers(),timeout=15);body=r.json()
+        if not r.ok:return jsonify({"error":body.get("msg") or body.get("message") or "Неверный email или пароль."}),400
+        user=body.get("user") or {};session.permanent=True;session["user_id"]=user["id"];session["access_token"]=body.get("access_token")
+        return jsonify({"ok":True,"profile":sb_profile(user["id"])})
+    except Exception:return jsonify({"error":"Ошибка соединения с Supabase."}),503
+
+@app.post("/api/logout")
+def api_logout():
+    session.clear();return jsonify({"ok":True})
+
+@app.get("/api/me")
+@login_required
+def api_me():
+    p=session.get("profile") or {}
+    return jsonify({"email":p.get("email"),"free_predictions_used":p.get("free_predictions_used",0),"free_limit":FREE_LIMIT,"full_access":p.get("full_access",False)})
+
+@app.get("/admin")
+@app.get("/admin.html")
+def admin_page(): return send_from_directory("static", "admin.html")
+
+@app.post("/api/admin/login")
+def api_admin_login():
+    data=request.get_json(silent=True) or {}
+    if data.get("username", "admin") != "admin" or not ADMIN_PASSWORD or data.get("password") != ADMIN_PASSWORD:return jsonify({"error":"Неверный логин или пароль администратора."}),401
+    session.clear();session["is_admin"]=True;return jsonify({"ok":True})
+
+@app.get("/api/admin/users")
+@admin_required
+def api_admin_users():
+    try:
+        r=requests.get(SUPABASE_URL+"/rest/v1/profiles",params={"select":"id,email,free_predictions_used,full_access,created_at","order":"created_at.desc"},headers=sb_headers(True),timeout=15);r.raise_for_status();return jsonify(r.json())
+    except Exception:return jsonify({"error":"Не удалось загрузить пользователей."}),503
+
+@app.post("/api/admin/access")
+@admin_required
+def api_admin_access():
+    data=request.get_json(silent=True) or {};uid=str(data.get("user_id",""));enabled=bool(data.get("full_access"))
+    if not uid:return jsonify({"error":"Не указан пользователь."}),400
+    try:
+        r=requests.patch(SUPABASE_URL+"/rest/v1/profiles",params={"id":"eq."+uid},json={"full_access":enabled},headers={**sb_headers(True),"Prefer":"return=representation"},timeout=15);r.raise_for_status();return jsonify({"ok":True,"users":r.json()})
+    except Exception:return jsonify({"error":"Не удалось изменить доступ."}),503
+
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{}"
 PAIRS = {
     "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "JPY=X",
@@ -145,12 +258,11 @@ def rsi(values, period=14):
     return 100 - 100/(1 + avg_gain/avg_loss)
 
 
-import sqlite3, json, threading, re
+import sqlite3, json, threading
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = Path(os.environ.get("SIGNAL_X_DB_PATH", str(BASE_DIR / "pocket_analyzer_v6.sqlite3")))
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DB_PATH = BASE_DIR / "pocket_analyzer_v6.sqlite3"
 DB_LOCK = threading.Lock()
 STRATEGIES = ("trend", "macd", "momentum", "rsi", "candle")
 
@@ -158,31 +270,6 @@ def db():
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     return con
-
-def current_user():
-    user_id = session.get("user_id")
-    if not user_id:
-        return None
-    con = db()
-    row = con.execute("SELECT id, username, free_used, full_access FROM users WHERE id=?", (user_id,)).fetchone()
-    con.close()
-    return dict(row) if row else None
-
-def require_user():
-    user = current_user()
-    if not user:
-        return None, (jsonify({"error":"Войдите в аккаунт SIGNAL X", "auth_required":True}), 401)
-    if not user["full_access"] and user["free_used"] >= 5:
-        return None, (jsonify({"error":"Бесплатные 5 прогнозов закончились. Для полного доступа требуется подтверждение пополнения владельцем SIGNAL X.", "limit_reached":True, "user":user["username"]}), 403)
-    return user, None
-
-def spend_forecast(user_id):
-    con = db()
-    con.execute("UPDATE users SET free_used=free_used+1 WHERE id=? AND full_access=0 AND free_used<5", (user_id,))
-    con.commit()
-    row = con.execute("SELECT free_used, full_access FROM users WHERE id=?", (user_id,)).fetchone()
-    con.close()
-    return dict(row) if row else {"free_used":5,"full_access":0}
 
 def init_db():
     with DB_LOCK:
@@ -208,14 +295,6 @@ def init_db():
             weight REAL NOT NULL DEFAULT 1.0,
             updated_at INTEGER NOT NULL,
             PRIMARY KEY(pair, strategy)
-        );
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            password_hash TEXT NOT NULL,
-            free_used INTEGER NOT NULL DEFAULT 0,
-            full_access INTEGER NOT NULL DEFAULT 0,
-            created_at INTEGER NOT NULL
         );
         """)
         con.commit()
@@ -437,86 +516,18 @@ def backtest(rows, weights=None):
             "recent":samples[-20:]}
 
 
-@app.post("/api/register")
-def api_register():
-    from werkzeug.security import generate_password_hash
-    data = request.get_json(silent=True) or {}
-    username = str(data.get("username", "")).strip()
-    password = str(data.get("password", ""))
-    if not re.fullmatch(r"[A-Za-zА-Яа-яЁё0-9_.-]{3,24}", username):
-        return jsonify({"error":"Логин: 3–24 символа, буквы, цифры, точка, дефис или подчёркивание."}), 400
-    if len(password) < 8 or len(password) > 128:
-        return jsonify({"error":"Пароль должен содержать от 8 до 128 символов."}), 400
-    con = db()
-    try:
-        cur = con.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)", (username, generate_password_hash(password), int(time.time())))
-        con.commit(); user_id = cur.lastrowid
-    except sqlite3.IntegrityError:
-        con.close(); return jsonify({"error":"Такой логин уже зарегистрирован."}), 409
-    con.close(); session.clear(); session.permanent = True; session["user_id"] = user_id
-    return jsonify({"ok":True,"username":username,"free_used":0,"free_left":5,"full_access":False})
-
-@app.post("/api/login")
-def api_login():
-    from werkzeug.security import check_password_hash
-    data = request.get_json(silent=True) or {}
-    username = str(data.get("username", "")).strip(); password = str(data.get("password", ""))
-    con = db(); row = con.execute("SELECT * FROM users WHERE username=? COLLATE NOCASE", (username,)).fetchone(); con.close()
-    if not row or not check_password_hash(row["password_hash"], password):
-        return jsonify({"error":"Неверный логин или пароль."}), 401
-    session.clear(); session.permanent = True; session["user_id"] = row["id"]
-    return jsonify({"ok":True,"username":row["username"],"free_used":row["free_used"],"free_left":max(0,5-row["free_used"]),"full_access":bool(row["full_access"])})
-
-@app.post("/api/logout")
-def api_logout():
-    session.clear(); return jsonify({"ok":True})
-
-@app.get("/api/me")
-def api_me():
-    user = current_user()
-    if not user: return jsonify({"logged_in":False})
-    return jsonify({"logged_in":True,"username":user["username"],"free_used":user["free_used"],"free_left":max(0,5-user["free_used"]),"full_access":bool(user["full_access"])})
-
-@app.post("/api/admin/login")
-def api_admin_login():
-    expected = os.environ.get("ADMIN_PASSWORD", "")
-    if not expected: return jsonify({"error":"На сервере не задан ADMIN_PASSWORD."}), 503
-    data = request.get_json(silent=True) or {}
-    if not secrets.compare_digest(str(data.get("password", "")), expected): return jsonify({"error":"Неверный пароль администратора."}), 401
-    session["is_admin"] = True
-    return jsonify({"ok":True})
-
-@app.get("/api/admin/users")
-def api_admin_users():
-    if not session.get("is_admin"): return jsonify({"error":"Требуется вход администратора."}), 401
-    con = db(); rows = con.execute("SELECT id,username,free_used,full_access,created_at FROM users ORDER BY id DESC").fetchall(); con.close()
-    return jsonify([dict(x) for x in rows])
-
-@app.post("/api/admin/grant")
-def api_admin_grant():
-    if not session.get("is_admin"): return jsonify({"error":"Требуется вход администратора."}), 401
-    data = request.get_json(silent=True) or {}; username = str(data.get("username", "")).strip()
-    con = db(); cur = con.execute("UPDATE users SET full_access=1 WHERE username=? COLLATE NOCASE", (username,)); con.commit(); changed=cur.rowcount; con.close()
-    if not changed: return jsonify({"error":"Пользователь не найден."}), 404
-    return jsonify({"ok":True,"username":username,"full_access":True})
-
-@app.get("/admin")
-def admin_page():
-    return send_from_directory("static", "admin.html")
-
 @app.get("/")
 def index():
     return send_from_directory("static", "index.html")
 
 @app.get("/api/pairs")
+@login_required
 def pairs():
     return jsonify(list(PAIRS.keys()))
 
 @app.get("/api/analyze")
+@login_required
 def api_analyze():
-    user, error = require_user()
-    if error: return error
-    usage = {"free_used":user["free_used"],"full_access":user["full_access"]}
     pair = request.args.get("pair", "EUR/USD")
     try:
         rows, source, fallback_used, comparison, source_errors = fetch_candles(pair)
@@ -532,20 +543,23 @@ def api_analyze():
             "server_time": int(time.time()), "settled_now": settled_now
         })
         result["fresh"] = age <= 180
+        if request.args.get("consume") == "1" and result.get("direction") in ("UP", "DOWN"):
+            if not (session.get("profile") or {}).get("full_access"):
+                if not consume_prediction(session["user_id"]):
+                    return jsonify({"error":"Бесплатные прогнозы закончились. Для полного доступа свяжитесь с владельцем сайта.","limit_reached":True}), 403
+                session["profile"] = sb_profile(session["user_id"])
         if not result["fresh"]:
             result["direction"] = "WAIT"
             result["reasons"].insert(0, "Данные устарели: новый сигнал заблокирован")
         result["signal_id"] = None
         result["signal_time"] = None
-        if result["fresh"] and result["direction"] in ("UP", "DOWN"):
-            usage = spend_forecast(user["id"])
         result["learning"] = stats_for(pair)
-        result["account"] = {"free_used":usage["free_used"],"free_left":max(0,5-usage["free_used"]),"full_access":bool(usage["full_access"])}
         return jsonify(result)
     except Exception as e:
         return jsonify({"error":str(e), "pair":pair}), 503
 
 @app.get("/api/stats")
+@login_required
 def api_stats():
     pair = request.args.get("pair", "EUR/USD")
     if pair not in PAIRS:
@@ -553,6 +567,7 @@ def api_stats():
     return jsonify(stats_for(pair))
 
 @app.get("/api/history")
+@login_required
 def api_history():
     pair = request.args.get("pair", "EUR/USD")
     if pair not in PAIRS:
@@ -566,11 +581,9 @@ def api_history():
     return jsonify([dict(r) for r in rows])
 
 @app.get("/api/auto_scan")
+@login_required
 def api_auto_scan():
-    """Один запуск сканирования считается одним прогнозом; сделки не открывает."""
-    user, error = require_user()
-    if error: return error
-    usage = {"free_used":user["free_used"],"full_access":user["full_access"]}
+    """Сканирует пары и возвращает только сильный лучший кандидат; сделок у брокера не открывает."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     scan_started = int(time.time())
@@ -625,6 +638,17 @@ def api_auto_scan():
     # the previous 15-second cutoff left only 5 seconds for scanning all pairs.
     enough_lead_time = finished_at <= target_candle_time - 2
     candidates = [x for x in results if x.get("eligible")]
+    scan_minute = scan_started // 60
+    if enough_lead_time and candidates and not (session.get("profile") or {}).get("full_access"):
+        try:
+            # A page reload or retry in the same minute must not spend another credit.
+            if session.get("last_auto_credit_minute") != scan_minute:
+                if not consume_prediction(session["user_id"]):
+                    return jsonify({"error":"Бесплатные прогнозы закончились. Для полного доступа свяжитесь с владельцем сайта.","limit_reached":True}), 403
+                session["last_auto_credit_minute"] = scan_minute
+                session["profile"] = sb_profile(session["user_id"])
+        except Exception:
+            return jsonify({"error":"Не удалось проверить лимит прогнозов."}),503
     if enough_lead_time:
         for item in candidates:
             row = {"direction": item["direction"], "timestamp": target_candle_time - 60,
@@ -642,8 +666,6 @@ def api_auto_scan():
             item["reasons"] = (item.get("reasons") or []) + ["Сканирование завершилось слишком близко к открытию новой свечи"]
         candidates = []
     candidates.sort(key=lambda x: (x["quality_score"], x["confidence"], x["active_votes"]), reverse=True)
-    if candidates:
-        usage = spend_forecast(user["id"])
     return jsonify({
         "mode": "PAPER_ONLY",
         "notice": "Только виртуальные прогнозы. Подключения к Pocket Option и реальных сделок нет.",
@@ -652,12 +674,12 @@ def api_auto_scan():
         "results": results, "server_time": finished_at,
         "target_candle_time": target_candle_time,
         "seconds_to_target": max(0, target_candle_time-finished_at),
-        "reason": "Сканирование завершилось слишком поздно. Вход на эту свечу пропущен." if not enough_lead_time else "Нет сильного сигнала — лучше пропустить.",
-        "account": {"free_used":usage["free_used"],"free_left":max(0,5-usage["free_used"]),"full_access":bool(usage["full_access"])}
+        "reason": "Сканирование завершилось слишком поздно. Вход на эту свечу пропущен." if not enough_lead_time else "Нет сильного сигнала — лучше пропустить."
     })
 
 
 @app.get("/api/backtest")
+@login_required
 def api_backtest():
     pair = request.args.get("pair", "EUR/USD")
     try:
