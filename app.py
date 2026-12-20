@@ -1,8 +1,10 @@
-from flask import Flask, jsonify, request, send_from_directory
-import requests, time, math, statistics
+from flask import Flask, jsonify, request, send_from_directory, session, redirect, url_for
+import requests, time, math, statistics, os, secrets, functools
 from datetime import datetime, timezone
 
 app = Flask(__name__, static_folder="static")
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1", PERMANENT_SESSION_LIFETIME=60*60*24*30)
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{}"
 PAIRS = {
     "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "JPY=X",
@@ -143,11 +145,12 @@ def rsi(values, period=14):
     return 100 - 100/(1 + avg_gain/avg_loss)
 
 
-import sqlite3, json, threading
+import sqlite3, json, threading, re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "pocket_analyzer_v6.sqlite3"
+DB_PATH = Path(os.environ.get("SIGNAL_X_DB_PATH", str(BASE_DIR / "pocket_analyzer_v6.sqlite3")))
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 DB_LOCK = threading.Lock()
 STRATEGIES = ("trend", "macd", "momentum", "rsi", "candle")
 
@@ -155,6 +158,31 @@ def db():
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     return con
+
+def current_user():
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+    con = db()
+    row = con.execute("SELECT id, username, free_used, full_access FROM users WHERE id=?", (user_id,)).fetchone()
+    con.close()
+    return dict(row) if row else None
+
+def require_user():
+    user = current_user()
+    if not user:
+        return None, (jsonify({"error":"Войдите в аккаунт SIGNAL X", "auth_required":True}), 401)
+    if not user["full_access"] and user["free_used"] >= 5:
+        return None, (jsonify({"error":"Бесплатные 5 прогнозов закончились. Для полного доступа требуется подтверждение пополнения владельцем SIGNAL X.", "limit_reached":True, "user":user["username"]}), 403)
+    return user, None
+
+def spend_forecast(user_id):
+    con = db()
+    con.execute("UPDATE users SET free_used=free_used+1 WHERE id=? AND full_access=0 AND free_used<5", (user_id,))
+    con.commit()
+    row = con.execute("SELECT free_used, full_access FROM users WHERE id=?", (user_id,)).fetchone()
+    con.close()
+    return dict(row) if row else {"free_used":5,"full_access":0}
 
 def init_db():
     with DB_LOCK:
@@ -180,6 +208,14 @@ def init_db():
             weight REAL NOT NULL DEFAULT 1.0,
             updated_at INTEGER NOT NULL,
             PRIMARY KEY(pair, strategy)
+        );
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL,
+            free_used INTEGER NOT NULL DEFAULT 0,
+            full_access INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
         );
         """)
         con.commit()
@@ -401,6 +437,73 @@ def backtest(rows, weights=None):
             "recent":samples[-20:]}
 
 
+@app.post("/api/register")
+def api_register():
+    from werkzeug.security import generate_password_hash
+    data = request.get_json(silent=True) or {}
+    username = str(data.get("username", "")).strip()
+    password = str(data.get("password", ""))
+    if not re.fullmatch(r"[A-Za-zА-Яа-яЁё0-9_.-]{3,24}", username):
+        return jsonify({"error":"Логин: 3–24 символа, буквы, цифры, точка, дефис или подчёркивание."}), 400
+    if len(password) < 8 or len(password) > 128:
+        return jsonify({"error":"Пароль должен содержать от 8 до 128 символов."}), 400
+    con = db()
+    try:
+        cur = con.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)", (username, generate_password_hash(password), int(time.time())))
+        con.commit(); user_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        con.close(); return jsonify({"error":"Такой логин уже зарегистрирован."}), 409
+    con.close(); session.clear(); session.permanent = True; session["user_id"] = user_id
+    return jsonify({"ok":True,"username":username,"free_used":0,"free_left":5,"full_access":False})
+
+@app.post("/api/login")
+def api_login():
+    from werkzeug.security import check_password_hash
+    data = request.get_json(silent=True) or {}
+    username = str(data.get("username", "")).strip(); password = str(data.get("password", ""))
+    con = db(); row = con.execute("SELECT * FROM users WHERE username=? COLLATE NOCASE", (username,)).fetchone(); con.close()
+    if not row or not check_password_hash(row["password_hash"], password):
+        return jsonify({"error":"Неверный логин или пароль."}), 401
+    session.clear(); session.permanent = True; session["user_id"] = row["id"]
+    return jsonify({"ok":True,"username":row["username"],"free_used":row["free_used"],"free_left":max(0,5-row["free_used"]),"full_access":bool(row["full_access"])})
+
+@app.post("/api/logout")
+def api_logout():
+    session.clear(); return jsonify({"ok":True})
+
+@app.get("/api/me")
+def api_me():
+    user = current_user()
+    if not user: return jsonify({"logged_in":False})
+    return jsonify({"logged_in":True,"username":user["username"],"free_used":user["free_used"],"free_left":max(0,5-user["free_used"]),"full_access":bool(user["full_access"])})
+
+@app.post("/api/admin/login")
+def api_admin_login():
+    expected = os.environ.get("ADMIN_PASSWORD", "")
+    if not expected: return jsonify({"error":"На сервере не задан ADMIN_PASSWORD."}), 503
+    data = request.get_json(silent=True) or {}
+    if not secrets.compare_digest(str(data.get("password", "")), expected): return jsonify({"error":"Неверный пароль администратора."}), 401
+    session["is_admin"] = True
+    return jsonify({"ok":True})
+
+@app.get("/api/admin/users")
+def api_admin_users():
+    if not session.get("is_admin"): return jsonify({"error":"Требуется вход администратора."}), 401
+    con = db(); rows = con.execute("SELECT id,username,free_used,full_access,created_at FROM users ORDER BY id DESC").fetchall(); con.close()
+    return jsonify([dict(x) for x in rows])
+
+@app.post("/api/admin/grant")
+def api_admin_grant():
+    if not session.get("is_admin"): return jsonify({"error":"Требуется вход администратора."}), 401
+    data = request.get_json(silent=True) or {}; username = str(data.get("username", "")).strip()
+    con = db(); cur = con.execute("UPDATE users SET full_access=1 WHERE username=? COLLATE NOCASE", (username,)); con.commit(); changed=cur.rowcount; con.close()
+    if not changed: return jsonify({"error":"Пользователь не найден."}), 404
+    return jsonify({"ok":True,"username":username,"full_access":True})
+
+@app.get("/admin")
+def admin_page():
+    return send_from_directory("static", "admin.html")
+
 @app.get("/")
 def index():
     return send_from_directory("static", "index.html")
@@ -411,6 +514,9 @@ def pairs():
 
 @app.get("/api/analyze")
 def api_analyze():
+    user, error = require_user()
+    if error: return error
+    usage = {"free_used":user["free_used"],"full_access":user["full_access"]}
     pair = request.args.get("pair", "EUR/USD")
     try:
         rows, source, fallback_used, comparison, source_errors = fetch_candles(pair)
@@ -431,7 +537,10 @@ def api_analyze():
             result["reasons"].insert(0, "Данные устарели: новый сигнал заблокирован")
         result["signal_id"] = None
         result["signal_time"] = None
+        if result["fresh"] and result["direction"] in ("UP", "DOWN"):
+            usage = spend_forecast(user["id"])
         result["learning"] = stats_for(pair)
+        result["account"] = {"free_used":usage["free_used"],"free_left":max(0,5-usage["free_used"]),"full_access":bool(usage["full_access"])}
         return jsonify(result)
     except Exception as e:
         return jsonify({"error":str(e), "pair":pair}), 503
@@ -458,7 +567,10 @@ def api_history():
 
 @app.get("/api/auto_scan")
 def api_auto_scan():
-    """Сканирует пары и возвращает только сильный лучший кандидат; сделок у брокера не открывает."""
+    """Один запуск сканирования считается одним прогнозом; сделки не открывает."""
+    user, error = require_user()
+    if error: return error
+    usage = {"free_used":user["free_used"],"full_access":user["full_access"]}
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     scan_started = int(time.time())
@@ -530,6 +642,8 @@ def api_auto_scan():
             item["reasons"] = (item.get("reasons") or []) + ["Сканирование завершилось слишком близко к открытию новой свечи"]
         candidates = []
     candidates.sort(key=lambda x: (x["quality_score"], x["confidence"], x["active_votes"]), reverse=True)
+    if candidates:
+        usage = spend_forecast(user["id"])
     return jsonify({
         "mode": "PAPER_ONLY",
         "notice": "Только виртуальные прогнозы. Подключения к Pocket Option и реальных сделок нет.",
@@ -538,7 +652,8 @@ def api_auto_scan():
         "results": results, "server_time": finished_at,
         "target_candle_time": target_candle_time,
         "seconds_to_target": max(0, target_candle_time-finished_at),
-        "reason": "Сканирование завершилось слишком поздно. Вход на эту свечу пропущен." if not enough_lead_time else "Нет сильного сигнала — лучше пропустить."
+        "reason": "Сканирование завершилось слишком поздно. Вход на эту свечу пропущен." if not enough_lead_time else "Нет сильного сигнала — лучше пропустить.",
+        "account": {"free_used":usage["free_used"],"free_left":max(0,5-usage["free_used"]),"full_access":bool(usage["full_access"])}
     })
 
 
