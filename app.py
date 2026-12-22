@@ -294,16 +294,35 @@ def analyze(rows, weights=None):
     active = sum(v != "NEUTRAL" for v in components.values())
     total_vote = up_vote + down_vote
     agreement = max(up_vote, down_vote) / total_vote if total_vote else 0
-    avg_body_range = avg_range
-    range_ok = avg_body_range > 0 and candle_range <= avg_body_range * 2.2
-    direction = "WAIT"
-    # Require at least three non-neutral votes and a meaningful weighted margin.
-    if range_ok and active >= 3 and agreement >= 0.67 and abs(up_vote-down_vote) >= 1.45:
-        direction = "UP" if up_vote > down_vote else "DOWN"
+    # Avoid both dead candles and abnormal spikes. The current candle must
+    # have a meaningful range, but must not be unusually large versus recent bars.
+    range_ok = avg_range > 0 and avg_range * 0.45 <= candle_range <= avg_range * 1.80
+
+    # Direction is chosen by weighted votes, but a signal is allowed only when
+    # trend and short-term momentum agree. This deliberately reduces signal count.
+    direction = "UP" if up_vote > down_vote else "DOWN" if down_vote > up_vote else "WAIT"
+    trend_ok = components["trend"] == direction and direction != "WAIT"
+    momentum_ok = components["momentum"] == direction and direction != "WAIT"
+    macd_ok = components["macd"] == direction and direction != "WAIT"
+    rsi_ok = (r is not None and
+              ((direction == "UP" and 50 <= r <= 68) or
+               (direction == "DOWN" and 32 <= r <= 50)))
+    candle_ok = components["candle"] == direction and direction != "WAIT"
+    strong_vote = active >= 4 and agreement >= 0.80 and abs(up_vote-down_vote) >= 2.0
+    if not (range_ok and strong_vote and trend_ok and momentum_ok and macd_ok and rsi_ok and candle_ok):
+        direction = "WAIT"
 
     reasons = []
     if not range_ok:
-        reasons.append("Волатильность неподходящая: тихий рынок или резкий всплеск")
+        reasons.append("Волатильность неподходящая: слишком тихая свеча или резкий всплеск")
+    if not strong_vote:
+        reasons.append("Недостаточно сильного перевеса индикаторов")
+    if not (trend_ok and momentum_ok and macd_ok):
+        reasons.append("Тренд, импульс и MACD не подтверждают одно направление")
+    if not rsi_ok:
+        reasons.append("RSI не подтверждает вход или движение уже слишком растянуто")
+    if not candle_ok:
+        reasons.append("Свеча не подтвердила направление")
     labels = {"trend":"Тренд EMA", "macd":"MACD", "momentum":"Импульс", "rsi":"RSI", "candle":"Свечная модель"}
     for key, value in components.items():
         readable = "ВВЕРХ" if value == "UP" else "ВНИЗ" if value == "DOWN" else "НЕЙТРАЛЬНО"
@@ -314,6 +333,7 @@ def analyze(rows, weights=None):
         reasons.append("Направление выбрано адаптивным взвешенным голосованием")
     return {
         "direction": direction,
+        # This is indicator agreement, not a probability of winning.
         "confidence": round(agreement*100) if total_vote else 0,
         "score": round(up_vote-down_vote, 3),
         "rsi": round(r,1) if r is not None else None,
@@ -327,7 +347,13 @@ def analyze(rows, weights=None):
         "up_votes": round(up_vote, 3), "down_votes": round(down_vote, 3),
         "quality_score": round((agreement * 65) + (active / len(STRATEGIES) * 35), 1),
         "components": components, "weights": weights,
-        "score_label": "Согласие индикаторов, не вероятность выигрыша"
+        "score_label": "Согласие индикаторов, не вероятность выигрыша",
+        "filters": {
+            "volatility_ok": bool(range_ok), "strong_vote": bool(strong_vote),
+            "trend_ok": bool(trend_ok), "momentum_ok": bool(momentum_ok),
+            "macd_ok": bool(macd_ok), "rsi_ok": bool(rsi_ok),
+            "candle_ok": bool(candle_ok)
+        }
     }
 
 def record_signal(pair, result, signal_candle_time=None):
@@ -475,8 +501,9 @@ def api_auto_scan():
             # Strong candidate gate: enough independent rule families must agree.
             eligible = (fresh and direction in ("UP", "DOWN")
                         and result["active_votes"] >= 4
-                        and result["confidence"] >= 75
-                        and abs(result["up_votes"] - result["down_votes"]) >= 1.5)
+                        and result["confidence"] >= 80
+                        and abs(result["up_votes"] - result["down_votes"]) >= 2.0
+                        and all(result.get("filters", {}).values()))
             saved = None
             quality_label = ("СИЛЬНЫЙ КАНДИДАТ" if eligible else
                              "СРЕДНИЙ · НЕ ВЫБРАН" if fresh and direction != "WAIT" else
@@ -488,6 +515,7 @@ def api_auto_scan():
                 "up_votes": result["up_votes"], "down_votes": result["down_votes"],
                 "quality_score": result["quality_score"],
                 "quality_label": quality_label, "eligible": eligible,
+                "score_label": "Согласие индикаторов, не вероятность выигрыша",
                 "price": result["price"], "data_age_seconds": age,
                 "fresh": fresh, "source": source, "reasons": result["reasons"],
                 "components": result["components"],
