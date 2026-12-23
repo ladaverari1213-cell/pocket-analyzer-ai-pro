@@ -149,7 +149,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "pocket_analyzer_v6.sqlite3"
 DB_LOCK = threading.Lock()
-STRATEGIES = ("trend", "macd", "momentum", "rsi", "candle")
+STRATEGIES = ("trend", "macd", "momentum", "rsi", "candle", "price_action", "bollinger", "stochastic", "adx", "fibonacci", "multi_timeframe")
 
 def db():
     con = sqlite3.connect(DB_PATH, timeout=15)
@@ -255,6 +255,41 @@ def settle_pending(pair, rows):
         update_weights(pair, components, actual_direction)
     return settled
 
+def _stochastic(rows, period=14):
+    if len(rows) < period + 2:
+        return None, None
+    ks = []
+    for end in range(len(rows)-3, len(rows)):
+        window = rows[end-period+1:end+1]
+        hh = max(float(x["high"]) for x in window)
+        ll = min(float(x["low"]) for x in window)
+        close = float(rows[end]["close"])
+        ks.append(50.0 if hh == ll else (close-ll)/(hh-ll)*100)
+    return ks[-1], sum(ks[-3:])/3
+
+def _adx_direction(rows, period=14):
+    if len(rows) < period + 2:
+        return "NEUTRAL", 0.0
+    plus_dm, minus_dm, tr_values = [], [], []
+    for prev, cur in zip(rows[-period-1:-1], rows[-period:]):
+        up = float(cur["high"]) - float(prev["high"])
+        down = float(prev["low"]) - float(cur["low"])
+        plus_dm.append(max(up, 0.0) if up > down else 0.0)
+        minus_dm.append(max(down, 0.0) if down > up else 0.0)
+        tr_values.append(max(float(cur["high"])-float(cur["low"]),
+                             abs(float(cur["high"])-float(prev["close"])),
+                             abs(float(cur["low"])-float(prev["close"]))))
+    tr = sum(tr_values)
+    if tr <= 0:
+        return "NEUTRAL", 0.0
+    pdi, mdi = 100*sum(plus_dm)/tr, 100*sum(minus_dm)/tr
+    dx = 100*abs(pdi-mdi)/max(pdi+mdi, 1e-12)
+    return ("UP" if pdi > mdi else "DOWN") if dx >= 20 else "NEUTRAL", dx
+
+def _aggregate_closes(rows, group_size):
+    return [float(rows[i+group_size-1]["close"])
+            for i in range(0, len(rows)-group_size+1, group_size)]
+
 def analyze(rows, weights=None):
     if len(rows) < 80:
         raise ValueError("Для анализа нужно не менее 80 закрытых минутных свечей")
@@ -263,9 +298,8 @@ def analyze(rows, weights=None):
     e9, e21, e50 = ema(closes,9), ema(closes,21), ema(closes,50)
     e9_prev, e21_prev = ema(closes[:-3],9), ema(closes[:-3],21)
     r = rsi(closes)
-    macd_series = []
-    for i in range(26, len(closes)+1):
-        macd_series.append(ema(closes[:i],12)-ema(closes[:i],26))
+    macd_series = [ema(closes[:i],12)-ema(closes[:i],26)
+                   for i in range(26, len(closes)+1)]
     macd_line = macd_series[-1]
     sig = ema(macd_series,9) if len(macd_series) >= 9 else macd_line
     hist = macd_line - sig
@@ -278,6 +312,64 @@ def analyze(rows, weights=None):
     body = float(candle["close"])-float(candle["open"])
     body_ratio = abs(body)/candle_range
     close_position = (float(candle["close"])-float(candle["low"]))/candle_range
+    price = closes[-1]
+
+    # Price action: look for a rejection near a recent 20-candle extreme.
+    recent = rows[-21:-1]
+    support = min(float(x["low"]) for x in recent)
+    resistance = max(float(x["high"]) for x in recent)
+    tolerance = max(avg_range * 0.35, price * 0.00002)
+    pa = "NEUTRAL"
+    if float(candle["low"]) <= support + tolerance and body > 0 and close_position >= 0.60:
+        pa = "UP"
+    elif float(candle["high"]) >= resistance - tolerance and body < 0 and close_position <= 0.40:
+        pa = "DOWN"
+
+    # Bollinger: only count a return inside the band after touching an outer band.
+    bb_window = closes[-20:]
+    bb_mid = statistics.mean(bb_window)
+    bb_std = statistics.pstdev(bb_window)
+    bb_upper, bb_lower = bb_mid + 2*bb_std, bb_mid - 2*bb_std
+    prev_close = closes[-2]
+    bollinger = "NEUTRAL"
+    if prev_close < bb_lower and price > prev_close:
+        bollinger = "UP"
+    elif prev_close > bb_upper and price < prev_close:
+        bollinger = "DOWN"
+
+    k, d = _stochastic(rows)
+    stochastic = "NEUTRAL"
+    if k is not None and d is not None:
+        if k < 25 and k > d:
+            stochastic = "UP"
+        elif k > 75 and k < d:
+            stochastic = "DOWN"
+
+    adx_direction, adx_value = _adx_direction(rows)
+
+    # Fibonacci retracement zone in the latest 50-candle swing.
+    swing = rows[-50:]
+    swing_high = max(float(x["high"]) for x in swing)
+    swing_low = min(float(x["low"]) for x in swing)
+    swing_size = max(swing_high-swing_low, 1e-12)
+    fib = "NEUTRAL"
+    if closes[-10] < price:  # upward impulse, then a pullback into 38.2–61.8%
+        retrace = (swing_high-price)/swing_size
+        if 0.382 <= retrace <= 0.618 and body > 0:
+            fib = "UP"
+    elif closes[-10] > price:
+        retrace = (price-swing_low)/swing_size
+        if 0.382 <= retrace <= 0.618 and body < 0:
+            fib = "DOWN"
+
+    # Multi-timeframe confirmation from completed 5m and 15m aggregates.
+    c5, c15 = _aggregate_closes(rows, 5), _aggregate_closes(rows, 15)
+    mtf = "NEUTRAL"
+    if len(c5) >= 12 and len(c15) >= 6:
+        m5 = "UP" if ema(c5,3) > ema(c5,6) else "DOWN"
+        m15 = "UP" if ema(c15,2) > ema(c15,4) else "DOWN"
+        if m5 == m15:
+            mtf = m5
 
     components = {
         "trend": "UP" if e9 > e21 > e50 and e9 > e9_prev and e21 > e21_prev
@@ -287,73 +379,48 @@ def analyze(rows, weights=None):
         "rsi": "UP" if r is not None and 52 <= r <= 68
                else "DOWN" if r is not None and 32 <= r <= 48 else "NEUTRAL",
         "candle": "UP" if body > 0 and close_position >= 0.65 and body_ratio >= 0.25
-                  else "DOWN" if body < 0 and close_position <= 0.35 and body_ratio >= 0.25 else "NEUTRAL"
+                  else "DOWN" if body < 0 and close_position <= 0.35 and body_ratio >= 0.25 else "NEUTRAL",
+        "price_action": pa, "bollinger": bollinger, "stochastic": stochastic,
+        "adx": adx_direction, "fibonacci": fib, "multi_timeframe": mtf
     }
-    up_vote = sum(float(weights.get(k,1.0)) for k,v in components.items() if v == "UP")
-    down_vote = sum(float(weights.get(k,1.0)) for k,v in components.items() if v == "DOWN")
-    active = sum(v != "NEUTRAL" for v in components.values())
+    up_vote = sum(float(weights.get(key,1.0)) for key,value in components.items() if value == "UP")
+    down_vote = sum(float(weights.get(key,1.0)) for key,value in components.items() if value == "DOWN")
+    active = sum(value != "NEUTRAL" for value in components.values())
     total_vote = up_vote + down_vote
     agreement = max(up_vote, down_vote) / total_vote if total_vote else 0
-    # Avoid both dead candles and abnormal spikes. The current candle must
-    # have a meaningful range, but must not be unusually large versus recent bars.
-    range_ok = avg_range > 0 and avg_range * 0.45 <= candle_range <= avg_range * 1.80
-
-    # Direction is chosen by weighted votes, but a signal is allowed only when
-    # trend and short-term momentum agree. This deliberately reduces signal count.
-    direction = "UP" if up_vote > down_vote else "DOWN" if down_vote > up_vote else "WAIT"
-    trend_ok = components["trend"] == direction and direction != "WAIT"
-    momentum_ok = components["momentum"] == direction and direction != "WAIT"
-    macd_ok = components["macd"] == direction and direction != "WAIT"
-    rsi_ok = (r is not None and
-              ((direction == "UP" and 50 <= r <= 68) or
-               (direction == "DOWN" and 32 <= r <= 50)))
-    candle_ok = components["candle"] == direction and direction != "WAIT"
-    strong_vote = active >= 4 and agreement >= 0.80 and abs(up_vote-down_vote) >= 2.0
-    if not (range_ok and strong_vote and trend_ok and momentum_ok and macd_ok and rsi_ok and candle_ok):
-        direction = "WAIT"
+    range_ok = avg_range > 0 and candle_range <= avg_range * 2.2
+    direction = "WAIT"
+    if range_ok and active >= 5 and agreement >= 0.70 and abs(up_vote-down_vote) >= 2.0:
+        direction = "UP" if up_vote > down_vote else "DOWN"
 
     reasons = []
     if not range_ok:
-        reasons.append("Волатильность неподходящая: слишком тихая свеча или резкий всплеск")
-    if not strong_vote:
-        reasons.append("Недостаточно сильного перевеса индикаторов")
-    if not (trend_ok and momentum_ok and macd_ok):
-        reasons.append("Тренд, импульс и MACD не подтверждают одно направление")
-    if not rsi_ok:
-        reasons.append("RSI не подтверждает вход или движение уже слишком растянуто")
-    if not candle_ok:
-        reasons.append("Свеча не подтвердила направление")
-    labels = {"trend":"Тренд EMA", "macd":"MACD", "momentum":"Импульс", "rsi":"RSI", "candle":"Свечная модель"}
+        reasons.append("Волатильность неподходящая: тихий рынок или резкий всплеск")
+    labels = {"trend":"Тренд EMA", "macd":"MACD", "momentum":"Импульс", "rsi":"RSI",
+              "candle":"Свечная модель", "price_action":"Price Action", "bollinger":"Bollinger Bands",
+              "stochastic":"Stochastic", "adx":"ADX", "fibonacci":"Fibonacci", "multi_timeframe":"Таймфреймы M5/M15"}
     for key, value in components.items():
         readable = "ВВЕРХ" if value == "UP" else "ВНИЗ" if value == "DOWN" else "НЕЙТРАЛЬНО"
-        reasons.append(f"{labels.get(key,key)}: {readable} · вес {float(weights.get(key,1.0)):.2f}")
+        reasons.append(f"{labels[key]}: {readable} · адаптивный вес {float(weights.get(key,1.0)):.2f}")
+    reasons.append("ADX: сила тренда " + str(round(adx_value,1)))
     if direction == "WAIT":
-        reasons.append("Недостаточно согласованных подтверждений: пропуск сделки")
+        reasons.append("Недостаточно подтверждений: пропуск сделки")
     else:
-        reasons.append("Направление выбрано адаптивным взвешенным голосованием")
+        reasons.append("Направление выбрано адаптивным голосованием для этой валютной пары")
     return {
         "direction": direction,
-        # This is indicator agreement, not a probability of winning.
         "confidence": round(agreement*100) if total_vote else 0,
-        "score": round(up_vote-down_vote, 3),
-        "rsi": round(r,1) if r is not None else None,
+        "score": round(up_vote-down_vote, 3), "rsi": round(r,1) if r is not None else None,
         "ema9": e9, "ema21": e21, "ema50": e50,
         "macd": "BUY" if hist > 0 else "SELL" if hist < 0 else "NEUTRAL",
-        "price": closes[-1], "reasons": reasons,
-        "timestamp": int(rows[-1]["time"]),
-        "up_checks": sum(v == "UP" for v in components.values()),
-        "down_checks": sum(v == "DOWN" for v in components.values()),
-        "active_votes": active,
-        "up_votes": round(up_vote, 3), "down_votes": round(down_vote, 3),
-        "quality_score": round((agreement * 65) + (active / len(STRATEGIES) * 35), 1),
+        "price": price, "reasons": reasons, "timestamp": int(rows[-1]["time"]),
+        "up_checks": sum(value == "UP" for value in components.values()),
+        "down_checks": sum(value == "DOWN" for value in components.values()),
+        "active_votes": active, "up_votes": round(up_vote,3), "down_votes": round(down_vote,3),
+        "quality_score": round((agreement*65)+(active/len(STRATEGIES)*35),1),
         "components": components, "weights": weights,
-        "score_label": "Согласие индикаторов, не вероятность выигрыша",
-        "filters": {
-            "volatility_ok": bool(range_ok), "strong_vote": bool(strong_vote),
-            "trend_ok": bool(trend_ok), "momentum_ok": bool(momentum_ok),
-            "macd_ok": bool(macd_ok), "rsi_ok": bool(rsi_ok),
-            "candle_ok": bool(candle_ok)
-        }
+        "score_label": "Согласие стратегий, не вероятность выигрыша",
+        "strategy_count": len(STRATEGIES), "adaptive": True
     }
 
 def record_signal(pair, result, signal_candle_time=None):
@@ -500,10 +567,9 @@ def api_auto_scan():
             direction = result["direction"] if fresh else "WAIT"
             # Strong candidate gate: enough independent rule families must agree.
             eligible = (fresh and direction in ("UP", "DOWN")
-                        and result["active_votes"] >= 4
-                        and result["confidence"] >= 80
-                        and abs(result["up_votes"] - result["down_votes"]) >= 2.0
-                        and all(result.get("filters", {}).values()))
+                        and result["active_votes"] >= 5
+                        and result["confidence"] >= 70
+                        and abs(result["up_votes"] - result["down_votes"]) >= 2.0)
             saved = None
             quality_label = ("СИЛЬНЫЙ КАНДИДАТ" if eligible else
                              "СРЕДНИЙ · НЕ ВЫБРАН" if fresh and direction != "WAIT" else
@@ -515,7 +581,6 @@ def api_auto_scan():
                 "up_votes": result["up_votes"], "down_votes": result["down_votes"],
                 "quality_score": result["quality_score"],
                 "quality_label": quality_label, "eligible": eligible,
-                "score_label": "Согласие индикаторов, не вероятность выигрыша",
                 "price": result["price"], "data_age_seconds": age,
                 "fresh": fresh, "source": source, "reasons": result["reasons"],
                 "components": result["components"],
@@ -577,7 +642,7 @@ def api_backtest():
         rows, source, fallback_used, comparison, source_errors = fetch_candles(pair)
         result = backtest(rows, get_weights(pair))
         result.update({"pair":pair, "source":source, "candles_available":len(rows),
-                       "mode":"Статический walk-forward с текущими весами; не обучает модель"})
+                       "mode":"Walk-forward с адаптивными весами по валютной паре; исторический тест не гарантирует будущий результат"})
         return jsonify(result)
     except Exception as e:
         return jsonify({"error":str(e), "pair":pair}), 503
